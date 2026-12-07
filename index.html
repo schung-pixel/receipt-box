@@ -42,6 +42,11 @@ nav button{flex:1;background:transparent;color:var(--sub);padding:8px 4px;font-s
 nav button.on{color:var(--pri)}
 nav button .i{display:block;font-size:20px;line-height:1.2}
 nav button.cam{background:var(--pri);color:#fff;margin:0 6px;border-radius:14px}
+.sheetBg{display:none;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45)}
+.sheetBg.on{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:16px 16px 0 0;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+.sheet button{width:100%;background:transparent;color:var(--tx);border-radius:0;text-align:left;padding:16px;border-bottom:1px solid var(--line)}
+.sheet button.cancel{color:var(--sub);border-bottom:0}
 .empty{text-align:center;color:var(--sub);padding:32px 0}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes s{to{transform:rotate(360deg)}}
@@ -56,7 +61,6 @@ nav button.cam{background:var(--pri);color:#fff;margin:0 6px;border-radius:14px}
     <div class="row"><input type="month" id="fMonth"><input type="search" id="fQuery" placeholder="사용처, 동석자, 메모 검색"></div>
     <div class="sum" style="margin-top:12px"><span id="sumCount" class="hint"></span><b id="sumAmt">0원</b></div>
   </div>
-  <div class="row" style="margin-bottom:12px"><button class="sub" id="btnGal">갤러리에서 사진 선택</button></div>
   <div class="card" id="listBox"></div>
 </section>
 
@@ -127,9 +131,17 @@ nav button.cam{background:var(--pri);color:#fff;margin:0 6px;border-radius:14px}
 <input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
 <input type="file" id="fileGal" accept="image/*" hidden>
 
+<div id="sheetBg" class="sheetBg">
+  <div class="sheet">
+    <button id="shCam">사진 찍기</button>
+    <button id="shGal">사진 앱에서 선택</button>
+    <button id="shCancel" class="cancel">취소</button>
+  </div>
+</div>
+
 <nav>
   <button data-v="list" class="on"><span class="i">☰</span>목록</button>
-  <button class="cam" id="navCam"><span class="i">＋</span>촬영</button>
+  <button class="cam" id="navCam"><span class="i">＋</span>추가</button>
   <button data-v="export"><span class="i">⇩</span>내려받기</button>
   <button data-v="set"><span class="i">⚙</span>설정</button>
 </nav>
@@ -208,8 +220,13 @@ $('#fMonth').value = new Date().toISOString().slice(0, 7);
 $('#fMonth').onchange = $('#fQuery').oninput = renderList;
 
 /* ---------- 촬영, 이미지 처리 ---------- */
-$('#navCam').onclick = () => $('#fileIn').click();
-$('#btnGal').onclick = () => $('#fileGal').click();
+const sheet = $('#sheetBg');
+const openSheet = () => sheet.classList.add('on'), closeSheet = () => sheet.classList.remove('on');
+$('#navCam').onclick = openSheet;
+sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
+$('#shCancel').onclick = closeSheet;
+$('#shCam').onclick = () => { closeSheet(); $('#fileIn').click(); };
+$('#shGal').onclick = () => { closeSheet(); $('#fileGal').click(); };
 $('#fileIn').onchange = $('#fileGal').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
