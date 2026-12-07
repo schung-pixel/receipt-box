@@ -1,5 +1,7 @@
-const CACHE = 'receipt-v1';
-const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+importScripts('ocr.js');
+
+const CACHE = 'receipt-v2';
+const CORE = ['./', './index.html', './ocr.js', './manifest.json', './icon-192.png', './icon-512.png'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
@@ -33,4 +35,16 @@ self.addEventListener('fetch', e => {
       return hit || net;
     })
   );
+});
+
+/* 앱을 닫아도 대기 중인 영수증 인식을 이어서 처리(백그라운드 동기화) */
+const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('receipts') : null;
+self.addEventListener('sync', e => {
+  if (e.tag !== 'ocr') return;
+  e.waitUntil((async () => {
+    const db = await RC.openDB();
+    const r = await RC.processPending(db, { concurrency: 2, owner: 'sw', onUpdate: () => bc && bc.postMessage('updated') });
+    db.close();
+    if (r.netFail) throw new Error('네트워크 복구 후 다시 시도');
+  })());
 });
