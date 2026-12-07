@@ -90,6 +90,13 @@ body.form-on nav{display:none}
 .big-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px}
 .kv{display:flex;justify-content:space-between;font-size:14px;padding:6px 0}
 .kv span:first-child{color:var(--sub)}
+.fmt{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.fmt:first-of-type{border-top:0;padding-top:0}.fmt:last-child{padding-bottom:0}
+.fmt .ft{flex:1;min-width:0}.fmt .ft b{display:block;font-size:15px;font-weight:600}.fmt .ft span{display:block;font-size:12px;color:var(--sub);margin-top:2px}
+.fmt .fb{display:flex;gap:6px;flex:none}
+.fmt .fb button{display:flex;align-items:center;gap:4px;padding:9px 12px;font-size:14px}
+.fmt .fb button:disabled{opacity:.5}
+.sec-t.ex{margin-top:16px}
 /* 하단 메뉴 */
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:flex;align-items:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
 nav button{flex:1;background:transparent;color:var(--mute);padding:6px 4px;font-size:11px;font-weight:600;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -122,6 +129,8 @@ nav button.cam .plus{width:44px;height:44px;border-radius:50%;background:var(--p
   <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-zip" viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5M11 8v2M11 12v2M11 16h2"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v7h14v-7"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5M9 13h7M9 17h7"/></symbol>
   <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/></symbol>
 </svg>
 
@@ -181,10 +190,19 @@ nav button.cam .plus{width:44px;height:44px;border-radius:50%;background:var(--p
     <div class="row"><div><label>시작일</label><input type="date" id="eFrom"></div><div><label>종료일</label><input type="date" id="eTo"></div></div>
     <div class="kv" style="margin-top:12px"><span>대상</span><span id="eCount"></span></div>
   </div>
-  <button id="btnZip" class="big-btn"><svg class="ic sm"><use href="#i-zip"/></svg>사진과 내역 ZIP 내려받기</button>
-  <button class="sub big-btn" id="btnXlsx"><svg class="ic sm"><use href="#i-sheet"/></svg>내역 엑셀만 내려받기</button>
+  <div class="sec-t ex">형식 선택</div>
+  <div class="card" id="fmtList">
+    <div class="fmt"><svg class="ic"><use href="#i-doc"/></svg><div class="ft"><b>PDF 보고서</b><span>내역 표와 사진, 한 쪽에 4장</span></div>
+      <div class="fb"><button class="sub" id="pdfSave"><svg class="ic sm"><use href="#i-down"/></svg>저장</button><button id="pdfShare"><svg class="ic sm"><use href="#i-share"/></svg>공유</button></div></div>
+    <div class="fmt"><svg class="ic"><use href="#i-photo"/></svg><div class="ft"><b>사진 묶음</b><span>영수증 사진 파일 여러 장</span></div>
+      <div class="fb"><button id="photoShare"><svg class="ic sm"><use href="#i-share"/></svg>공유</button></div></div>
+    <div class="fmt"><svg class="ic"><use href="#i-zip"/></svg><div class="ft"><b>ZIP 압축 파일</b><span>사진 폴더와 내역 엑셀</span></div>
+      <div class="fb"><button class="sub" id="zipSave"><svg class="ic sm"><use href="#i-down"/></svg>저장</button></div></div>
+    <div class="fmt"><svg class="ic"><use href="#i-sheet"/></svg><div class="ft"><b>엑셀 내역</b><span>표 형식 내역만</span></div>
+      <div class="fb"><button class="sub" id="xlsxSave"><svg class="ic sm"><use href="#i-down"/></svg>저장</button></div></div>
+  </div>
   <div class="msg" id="exMsg"></div>
-  <div class="hint" style="margin:12px 4px">ZIP에는 사진 폴더와 내역.xlsx가 함께 들어 있습니다. 사진 파일명은 사용일자_사용처_금액.jpg 형식입니다.</div>
+  <div class="hint" style="margin:12px 4px">ZIP과 엑셀은 휴대전화의 공유 기능으로 보낼 수 없는 형식이라 저장만 제공합니다. 저장한 파일은 카카오톡이나 드라이브에서 파일 첨부로 보내실 수 있습니다. 사진 파일명은 사용일자_사용처_금액.jpg 형식입니다.</div>
 </section>
 
 <section id="v-set">
@@ -577,25 +595,199 @@ function nameAll(rows) {
   const used = {};
   rows.forEach(r => { let n = photoName(r), k = 1; while (used[n]) n = photoName(r).replace('.jpg', `_${++k}.jpg`); used[n] = 1; r._name = n; });
 }
-async function doExport(withZip) {
-  const m = $('#exMsg'); m.className = 'msg';
-  if (!window.XLSX || (withZip && !window.JSZip)) { m.className = 'msg err'; m.textContent = '내보내기 라이브러리를 아직 불러오지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.'; return; }
+/* 내보내기 공통: 대상 건 선택, 안내 문구, 진행 상태 */
+let exBusy = false;
+const exMsg = (cls, html) => { const m = $('#exMsg'); m.className = 'msg' + (cls ? ' ' + cls : ''); m.innerHTML = html; };
+const exTag = () => ($('#eFrom').value + '_' + $('#eTo').value).replace(/-/g, '');
+async function exRows() {
   const rows = await pick();
   const waitN = (await allReceipts()).filter(r => isWaiting(r) || r.status === 'failed').length;
   const tail = waitN ? ` 인식 중이거나 실패한 ${waitN}건은 제외했습니다.` : '';
-  if (!rows.length) { m.textContent = '선택한 기간에 영수증이 없습니다.' + tail; return; }
+  if (!rows.length) { exMsg('', '선택한 기간에 영수증이 없습니다.' + tail); return null; }
   nameAll(rows);
-  const tag = ($('#eFrom').value + '_' + $('#eTo').value).replace(/-/g, '');
-  if (!withZip) { download(new Blob([makeXlsx(rows)]), `영수증내역_${tag}.xlsx`); m.className = 'msg ok'; m.textContent = rows.length + '건을 내려받았습니다.' + tail; return; }
-  m.innerHTML = '<span class="spin"></span>압축하는 중입니다.';
-  const zip = new JSZip(), folder = zip.folder('사진');
-  for (const r of rows) { const b = await getPhoto(r.id); if (b) folder.file(r._name, b); }
-  zip.file('내역.xlsx', makeXlsx(rows));
-  download(await zip.generateAsync({ type: 'blob' }), `영수증_${tag}.zip`);
-  m.className = 'msg ok'; m.textContent = rows.length + '건을 내려받았습니다.' + tail;
+  return { rows, tail };
 }
-$('#btnZip').onclick = () => doExport(true);
-$('#btnXlsx').onclick = () => doExport(false);
+function exLock(on) { exBusy = on; document.querySelectorAll('#fmtList button').forEach(b => b.disabled = on); }
+async function exRun(fn) {
+  if (exBusy) return;
+  exLock(true);
+  try { await fn(); } catch (e) { exMsg('err', '처리하지 못했습니다: ' + (e && e.message || e)); }
+  exLock(false);
+}
+
+/* 엑셀, ZIP: 저장만 제공 */
+function exXlsx() {
+  return exRun(async () => {
+    if (!window.XLSX) return exMsg('err', '내보내기 라이브러리를 아직 불러오지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.');
+    const p = await exRows(); if (!p) return;
+    download(new Blob([makeXlsx(p.rows)]), `영수증내역_${exTag()}.xlsx`);
+    exMsg('ok', p.rows.length + '건을 저장했습니다.' + p.tail);
+  });
+}
+function exZip() {
+  return exRun(async () => {
+    if (!window.XLSX || !window.JSZip) return exMsg('err', '내보내기 라이브러리를 아직 불러오지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.');
+    const p = await exRows(); if (!p) return;
+    exMsg('', '<span class="spin"></span>압축하는 중입니다.');
+    const zip = new JSZip(), folder = zip.folder('사진');
+    for (const r of p.rows) { const b = await getPhoto(r.id); if (b) folder.file(r._name, b); }
+    zip.file('내역.xlsx', makeXlsx(p.rows));
+    download(await zip.generateAsync({ type: 'blob' }), `영수증_${exTag()}.zip`);
+    exMsg('ok', p.rows.length + '건을 저장했습니다.' + p.tail);
+  });
+}
+
+/* 공유: 휴대전화 공유 창(카카오톡, 드라이브 등)으로 파일 전달 */
+async function shareFiles(files, title, tail) {
+  if (!navigator.canShare || !navigator.canShare({ files })) {
+    exMsg('err', '이 브라우저에서는 파일 공유를 지원하지 않습니다. 저장 후 다른 앱에서 파일을 첨부해 주세요.');
+    return;
+  }
+  try {
+    await navigator.share({ files, title });
+    exMsg('ok', '공유 창을 열어 전달했습니다.' + (tail || ''));
+  } catch (e) {
+    if (e.name === 'AbortError') return exMsg('', '공유를 취소했습니다.');
+    if (e.name === 'NotAllowedError') {
+      /* 파일 준비에 시간이 걸려 터치 권한이 만료된 경우: 준비된 파일을 새 터치로 공유 */
+      exMsg('', '파일이 준비되었습니다. <button id="exShareNow" style="margin-left:6px;padding:7px 12px;font-size:13px">공유 창 열기</button>');
+      $('#exShareNow').onclick = async () => {
+        try { await navigator.share({ files, title }); exMsg('ok', '공유 창을 열어 전달했습니다.' + (tail || '')); }
+        catch (e2) { exMsg(e2.name === 'AbortError' ? '' : 'err', e2.name === 'AbortError' ? '공유를 취소했습니다.' : '공유하지 못했습니다: ' + e2.message); }
+      };
+      return;
+    }
+    throw e;
+  }
+}
+function exPhotos() {
+  return exRun(async () => {
+    const p = await exRows(); if (!p) return;
+    exMsg('', '<span class="spin"></span>사진을 준비하는 중입니다.');
+    const files = [];
+    for (const r of p.rows) { const b = await getPhoto(r.id); if (b) files.push(new File([b], r._name, { type: 'image/jpeg' })); }
+    if (!files.length) return exMsg('', '공유할 사진이 없습니다.');
+    await shareFiles(files, '영수증 사진', p.tail);
+  });
+}
+
+/* PDF 보고서: 화면으로 쪽을 그려 JPEG로 담음(한글 글꼴을 PDF에 따로 넣지 않아도 되는 방식) */
+const PW = 1240, PH = 1754, FONT = '"Noto Sans KR","Noto Sans CJK KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+function fitText(c, t, w) {
+  t = String(t || '');
+  if (c.measureText(t).width <= w) return t;
+  while (t.length > 1 && c.measureText(t + '…').width > w) t = t.slice(0, -1);
+  return t + '…';
+}
+function newPage() {
+  const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, PW, PH); c.textBaseline = 'middle';
+  return { cv, c };
+}
+function tablePages(rows, from, to) {
+  const COLS = [['사용일자', 150, 'l'], ['시각', 90, 'l'], ['사용처', 300, 'l'], ['금액', 170, 'r'], ['동석자', 220, 'l'], ['메모', 210, 'l']];
+  const M = 50, RH = 56;
+  const total = rows.reduce((s, r) => s + (r.amount || 0), 0);
+  const list = rows.map(r => [r.date, r.time || '', r.merchant, fmt(r.amount || 0), r.companions || '', r.memo || '']);
+  list.push(['합계', '', '', fmt(total), '', '']);
+  const pages = []; let i = 0, first = true;
+  while (i < list.length) {
+    const { cv, c } = newPage();
+    let y = 60;
+    if (first) {
+      c.fillStyle = '#111'; c.font = `700 44px ${FONT}`; c.textAlign = 'left'; c.fillText('영수증 내역', M, y + 20);
+      c.fillStyle = '#555'; c.font = `400 26px ${FONT}`;
+      c.fillText(`기간 ${from || '처음'} ~ ${to || '현재'}    ${rows.length}건    합계 ${fmt(total)}원`, M, y + 76);
+      y += 130;
+    }
+    const cap = Math.floor((PH - y - 120) / RH) - 1;
+    c.fillStyle = '#eef2f7'; c.fillRect(M, y, PW - 2 * M, RH);
+    let x = M; c.fillStyle = '#334'; c.font = `600 24px ${FONT}`;
+    COLS.forEach(([h, w, al]) => { c.textAlign = al === 'r' ? 'right' : 'left'; c.fillText(h, al === 'r' ? x + w - 12 : x + 12, y + RH / 2); x += w; });
+    y += RH;
+    const n = Math.min(cap, list.length - i);
+    for (let k = 0; k < n; k++, i++) {
+      const row = list[i], isTot = row[0] === '합계' && i === list.length - 1;
+      if (isTot) { c.fillStyle = '#f6f8fb'; c.fillRect(M, y, PW - 2 * M, RH); }
+      c.fillStyle = '#222'; c.font = `${isTot ? 700 : 400} 24px ${FONT}`;
+      x = M;
+      COLS.forEach(([, w, al], j) => {
+        const t = fitText(c, row[j], w - 24);
+        c.textAlign = al === 'r' ? 'right' : 'left'; c.fillText(t, al === 'r' ? x + w - 12 : x + 12, y + RH / 2); x += w;
+      });
+      c.strokeStyle = '#e1e5ea'; c.lineWidth = 1; c.beginPath(); c.moveTo(M, y + RH); c.lineTo(PW - M, y + RH); c.stroke();
+      y += RH;
+    }
+    first = false; pages.push(cv);
+  }
+  return pages;
+}
+async function photoPages(rows, onStep) {
+  const pages = [], M = 60, G = 40, CW = (PW - 2 * M - G) / 2, CH = (PH - 2 * M - G) / 2;
+  for (let i = 0; i < rows.length; i += 4) {
+    const { cv, c } = newPage();
+    for (let k = 0; k < 4 && i + k < rows.length; k++) {
+      const r = rows[i + k], x = M + (k % 2) * (CW + G), y = M + Math.floor(k / 2) * (CH + G);
+      c.fillStyle = '#222'; c.font = `600 24px ${FONT}`; c.textAlign = 'left';
+      c.fillText(fitText(c, `${r.date}  ${r.merchant || ''}  ${fmt(r.amount || 0)}원`, CW), x, y + 16);
+      c.strokeStyle = '#d5dae0'; c.lineWidth = 2; c.strokeRect(x, y + 44, CW, CH - 44);
+      const b = await getPhoto(r.id);
+      if (b) {
+        const bmp = await createImageBitmap(b), sc = Math.min((CW - 12) / bmp.width, (CH - 56) / bmp.height);
+        const w = bmp.width * sc, h = bmp.height * sc;
+        c.drawImage(bmp, x + (CW - w) / 2, y + 44 + (CH - 44 - h) / 2, w, h); bmp.close && bmp.close();
+      }
+      onStep && onStep();
+    }
+    pages.push(cv);
+  }
+  return pages;
+}
+const toJpeg = cv => new Promise(res => cv.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/jpeg', 0.82));
+function buildPdf(jpgs) {
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const put = d => { if (typeof d === 'string') d = enc.encode(d); parts.push(d); len += d.length; };
+  const n = jpgs.length, kids = jpgs.map((_, i) => `${3 + 3 * i} 0 R`).join(' ');
+  put('%PDF-1.4\n');
+  offs[1] = len; put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  offs[2] = len; put(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${n} >>\nendobj\n`);
+  jpgs.forEach((j, i) => {
+    const pg = 3 + 3 * i, ct = pg + 1, im = pg + 2, cs = 'q 595 0 0 842 0 0 cm /Im0 Do Q';
+    offs[pg] = len; put(`${pg} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>\nendobj\n`);
+    offs[ct] = len; put(`${ct} 0 obj\n<< /Length ${cs.length} >>\nstream\n${cs}\nendstream\nendobj\n`);
+    offs[im] = len; put(`${im} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${PW} /Height ${PH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.length} >>\nstream\n`);
+    put(j); put('\nendstream\nendobj\n');
+  });
+  const total = 3 + 3 * n, xr = len;
+  put(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for (let k = 1; k < total; k++) put(String(offs[k]).padStart(10, '0') + ' 00000 n \n');
+  put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+async function makePdf(rows) {
+  const from = $('#eFrom').value, to = $('#eTo').value;
+  let done = 0;
+  const step = () => exMsg('', `<span class="spin"></span>PDF를 만드는 중입니다. (${++done}/${rows.length})`);
+  exMsg('', '<span class="spin"></span>PDF를 만드는 중입니다.');
+  const cvs = [...tablePages(rows, from, to), ...await photoPages(rows, step)];
+  const jpgs = [];
+  for (const cv of cvs) { jpgs.push(await toJpeg(cv)); cv.width = cv.height = 0; }
+  return buildPdf(jpgs);
+}
+function exPdf(share) {
+  return exRun(async () => {
+    const p = await exRows(); if (!p) return;
+    const blob = await makePdf(p.rows), name = `영수증보고서_${exTag()}.pdf`;
+    if (share) return shareFiles([new File([blob], name, { type: 'application/pdf' })], '영수증 보고서', p.tail);
+    download(blob, name);
+    exMsg('ok', p.rows.length + '건을 PDF로 저장했습니다.' + p.tail);
+  });
+}
+$('#pdfSave').onclick = () => exPdf(false);
+$('#pdfShare').onclick = () => exPdf(true);
+$('#photoShare').onclick = exPhotos;
+$('#zipSave').onclick = exZip;
+$('#xlsxSave').onclick = exXlsx;
 
 /* ---------- 설정 ---------- */
 function loadSettings() { const c = cfg(); $('#sKey').value = c.key; $('#sModel').value = c.model; $('#sCid').value = c.cid; }

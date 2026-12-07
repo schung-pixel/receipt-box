@@ -1,6 +1,6 @@
 importScripts('ocr.js');
 
-const CACHE = 'receipt-v3';
+const CACHE = 'receipt-v4';
 const CORE = ['./', './index.html', './ocr.js', './manifest.json', './icon-192.png', './icon-512.png'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
