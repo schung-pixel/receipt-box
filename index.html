@@ -219,6 +219,16 @@ nav button.cam .plus{width:44px;height:44px;border-radius:50%;background:var(--p
   </div>
   <button id="btnSetSave" style="width:100%">설정 저장</button>
   <div class="msg" id="setMsg"></div>
+  <div class="sec-t">데이터 백업 및 복원</div>
+  <div class="card" id="bkCard">
+    <div class="fmt"><svg class="ic"><use href="#i-zip"/></svg><div class="ft"><b>백업 파일 만들기</b><span>내역과 사진 전체를 ZIP 하나로 저장</span></div>
+      <div class="fb"><button class="sub" id="bkMake"><svg class="ic sm"><use href="#i-down"/></svg>만들기</button></div></div>
+    <div class="fmt"><svg class="ic"><use href="#i-photo"/></svg><div class="ft"><b>백업 파일 가져오기</b><span>같은 내역은 건너뛰고 추가</span></div>
+      <div class="fb"><button id="bkImport"><svg class="ic sm"><use href="#i-share"/></svg>가져오기</button></div></div>
+    <input type="file" id="bkFile" accept=".zip,application/zip" hidden>
+    <div class="msg" id="bkMsg"></div>
+    <div class="hint">웹앱과 설치한 앱은 저장 공간이 서로 달라 데이터가 자동으로 옮겨지지 않습니다. 기존 쪽에서 백업 파일을 만든 뒤, 새 쪽에서 가져오기를 눌러 주십시오.</div>
+  </div>
   <div class="sec-t">보관 상태</div>
   <div class="card">
     <div class="kv"><span>저장된 영수증</span><span id="stCount"></span></div>
@@ -491,6 +501,7 @@ $('#btnPhotoDown').onclick = () => {
 let gTok = null, gExp = 0;
 function getToken() {
   return new Promise((res, rej) => {
+    if (isNative) return rej(new Error('설치한 앱에서는 아직 구글 캘린더를 연결할 수 없습니다. Chrome 웹앱에서 사용해 주세요.'));
     if (gTok && Date.now() < gExp) return res(gTok);
     const cid = cfg().cid;
     if (!cid) return rej(new Error('설정 탭에서 OAuth 클라이언트 ID를 입력해 주세요.'));
@@ -573,6 +584,24 @@ $('#eFrom').onchange = $('#eTo').onchange = () => { document.querySelectorAll('#
 async function updateCount() { const r = await pick(); $('#eCount').textContent = `${r.length}건, ${fmt(r.reduce((s, x) => s + (x.amount || 0), 0))}원`; }
 const safe = s => (s || '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || '미상';
 const photoName = r => `${(r.date || '').replace(/-/g, '')}_${safe(r.merchant)}_${r.amount || 0}.jpg`;
+/* 앱(Capacitor)으로 열린 경우: 웹의 파일 저장과 공유가 막히므로 기기 플러그인을 사용 */
+const isNative = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+const blobB64 = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.onerror = rej; f.readAsDataURL(b); });
+const nativeWrite = async (b, name, dir) => Capacitor.Plugins.Filesystem.writeFile({ path: name, data: await blobB64(b), directory: dir, recursive: true });
+async function nativeShare(files, title) {
+  const uris = [];
+  for (const f of files) uris.push((await nativeWrite(f, 'share/' + f.name, 'CACHE')).uri);
+  await Capacitor.Plugins.Share.share({ title, files: uris, dialogTitle: title });
+}
+/* 저장: 웹은 내려받기, 앱은 문서 폴더에 쓰고 실패하면 공유 창으로 넘김. 안내 문구 끝에 붙일 문장을 반환 */
+async function saveBlob(blob, name) {
+  if (!isNative) { download(blob, name); return ''; }
+  try { await nativeWrite(blob, name, 'DOCUMENTS'); return ` 문서 폴더에 ${name} 이름으로 저장했습니다.`; }
+  catch (e) {
+    try { await nativeShare([new File([blob], name)], name); return ' 공유 창에서 저장할 위치를 골라 주세요.'; }
+    catch (e2) { if (/cancel/i.test(e2.message || '')) return ' 저장 위치 선택을 취소했습니다.'; throw e2; }
+  }
+}
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -620,8 +649,8 @@ function exXlsx() {
   return exRun(async () => {
     if (!window.XLSX) return exMsg('err', '내보내기 라이브러리를 아직 불러오지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.');
     const p = await exRows(); if (!p) return;
-    download(new Blob([makeXlsx(p.rows)]), `영수증내역_${exTag()}.xlsx`);
-    exMsg('ok', p.rows.length + '건을 저장했습니다.' + p.tail);
+    const t = await saveBlob(new Blob([makeXlsx(p.rows)]), `영수증내역_${exTag()}.xlsx`);
+    exMsg('ok', p.rows.length + '건을 저장했습니다.' + t + p.tail);
   });
 }
 function exZip() {
@@ -632,13 +661,18 @@ function exZip() {
     const zip = new JSZip(), folder = zip.folder('사진');
     for (const r of p.rows) { const b = await getPhoto(r.id); if (b) folder.file(r._name, b); }
     zip.file('내역.xlsx', makeXlsx(p.rows));
-    download(await zip.generateAsync({ type: 'blob' }), `영수증_${exTag()}.zip`);
-    exMsg('ok', p.rows.length + '건을 저장했습니다.' + p.tail);
+    const t = await saveBlob(await zip.generateAsync({ type: 'blob' }), `영수증_${exTag()}.zip`);
+    exMsg('ok', p.rows.length + '건을 저장했습니다.' + t + p.tail);
   });
 }
 
 /* 공유: 휴대전화 공유 창(카카오톡, 드라이브 등)으로 파일 전달 */
 async function shareFiles(files, title, tail) {
+  if (isNative) {
+    try { await nativeShare(files, title); exMsg('ok', '공유 창을 열어 전달했습니다.' + (tail || '')); }
+    catch (e) { exMsg(/cancel/i.test(e.message || '') ? '' : 'err', /cancel/i.test(e.message || '') ? '공유를 취소했습니다.' : '공유하지 못했습니다: ' + e.message); }
+    return;
+  }
   if (!navigator.canShare || !navigator.canShare({ files })) {
     exMsg('err', '이 브라우저에서는 파일 공유를 지원하지 않습니다. 저장 후 다른 앱에서 파일을 첨부해 주세요.');
     return;
@@ -779,8 +813,8 @@ function exPdf(share) {
     const p = await exRows(); if (!p) return;
     const blob = await makePdf(p.rows), name = `영수증보고서_${exTag()}.pdf`;
     if (share) return shareFiles([new File([blob], name, { type: 'application/pdf' })], '영수증 보고서', p.tail);
-    download(blob, name);
-    exMsg('ok', p.rows.length + '건을 PDF로 저장했습니다.' + p.tail);
+    const t = await saveBlob(blob, name);
+    exMsg('ok', p.rows.length + '건을 PDF로 저장했습니다.' + t + p.tail);
   });
 }
 $('#pdfSave').onclick = () => exPdf(false);
@@ -788,6 +822,52 @@ $('#pdfShare').onclick = () => exPdf(true);
 $('#photoShare').onclick = exPhotos;
 $('#zipSave').onclick = exZip;
 $('#xlsxSave').onclick = exXlsx;
+
+/* ---------- 백업 및 복원 ---------- */
+const bkMsg = (c, t) => { const m = $('#bkMsg'); m.className = 'msg' + (c ? ' ' + c : ''); m.innerHTML = t; };
+const recKey = r => [r.date, r.time || '', r.merchant || '', r.amount || 0].join('|');
+$('#bkMake').onclick = async () => {
+  if (!window.JSZip) return bkMsg('err', '압축 라이브러리를 아직 불러오지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.');
+  const btn = $('#bkMake'); btn.disabled = true;
+  try {
+    bkMsg('', '<span class="spin"></span>백업 파일을 만드는 중입니다.');
+    const all = await allReceipts(), zip = new JSZip(); let np = 0;
+    for (const r of all) { const b = await getPhoto(r.id); if (b) { zip.file(`photos/${r.id}.jpg`, b); np++; } }
+    zip.file('backup.json', JSON.stringify({ app: 'receipt-box', version: 1, exportedAt: new Date().toISOString(), receipts: all }));
+    const name = `영수증보관함_백업_${ymd(new Date()).replace(/-/g, '')}.zip`;
+    const t = await saveBlob(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), name);
+    bkMsg('ok', `영수증 ${all.length}건과 사진 ${np}장을 백업했습니다.` + t);
+  } catch (e) { bkMsg('err', '백업하지 못했습니다: ' + (e.message || e)); }
+  btn.disabled = false;
+};
+$('#bkImport').onclick = () => $('#bkFile').click();
+$('#bkFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (!window.JSZip) return bkMsg('err', '압축 라이브러리를 아직 불러오지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.');
+  const btn = $('#bkImport'); btn.disabled = true;
+  try {
+    bkMsg('', '<span class="spin"></span>백업 파일을 읽는 중입니다.');
+    const zip = await JSZip.loadAsync(f), jf = zip.file('backup.json');
+    if (!jf) throw new Error('영수증 보관함 백업 파일이 아닙니다.');
+    const data = JSON.parse(await jf.async('string'));
+    if (data.app !== 'receipt-box' || !Array.isArray(data.receipts)) throw new Error('영수증 보관함 백업 파일이 아닙니다.');
+    const have = new Set((await allReceipts()).filter(r => r.status === 'done').map(recKey));
+    let added = 0, skipped = 0;
+    for (const r of data.receipts) {
+      if (r.status === 'done' && have.has(recKey(r))) { skipped++; continue; }
+      const pf = zip.file(`photos/${r.id}.jpg`);
+      const blob = pf ? new Blob([await pf.async('arraybuffer')], { type: 'image/jpeg' }) : null;
+      delete r.id; delete r.owner; delete r.leaseUntil;
+      if (r.status === 'processing') r.status = 'pending';
+      await saveRecord(r, blob); added++;
+      if (r.status === 'done') have.add(recKey(r));
+    }
+    bkMsg('ok', `${added}건을 가져왔습니다.` + (skipped ? ` 같은 내역 ${skipped}건은 건너뛰었습니다.` : ''));
+    renderList(); storeInfo(); kick();
+  } catch (e2) { bkMsg('err', '가져오지 못했습니다: ' + (/central directory|zip/i.test(e2.message || '') && !/백업 파일/.test(e2.message || '') ? '압축 파일이 아니거나 손상되었습니다.' : (e2.message || e2))); }
+  btn.disabled = false;
+};
 
 /* ---------- 설정 ---------- */
 function loadSettings() { const c = cfg(); $('#sKey').value = c.key; $('#sModel').value = c.model; $('#sCid').value = c.cid; }

@@ -1,0 +1,12 @@
+{
+  "appId": "kr.schung.receiptbox",
+  "appName": "영수증 보관함",
+  "webDir": "www",
+  "server": {
+    "url": "https://schung-pixel.github.io/receipt-box/",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

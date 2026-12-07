@@ -1,0 +1,13 @@
+{
+  "name": "receipt-box-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "영수증 보관함 안드로이드 앱 셸(GitHub Pages 웹앱을 불러오는 Capacitor 프로젝트)",
+  "dependencies": {
+    "@capacitor/android": "~7.6.11",
+    "@capacitor/cli": "~7.6.11",
+    "@capacitor/core": "~7.6.11",
+    "@capacitor/filesystem": "~7.1.9",
+    "@capacitor/share": "~7.0.4"
+  }
+}
