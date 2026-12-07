@@ -129,7 +129,7 @@ nav button.cam{background:var(--pri);color:#fff;margin:0 6px;border-radius:14px}
 </main>
 
 <input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
-<input type="file" id="fileGal" accept="image/*" hidden>
+<input type="file" id="fileGal" accept="image/*" multiple hidden>
 
 <div id="sheetBg" class="sheetBg">
   <div class="sheet">
@@ -227,11 +227,20 @@ sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
 $('#shCancel').onclick = closeSheet;
 $('#shCam').onclick = () => { closeSheet(); $('#fileIn').click(); };
 $('#shGal').onclick = () => { closeSheet(); $('#fileGal').click(); };
+let queue = [], batchTotal = 0;
+function nextFromQueue() {
+  if (!queue.length) { batchTotal = 0; return false; }
+  const done = batchTotal - queue.length + 1;
+  openForm(null, queue.shift());
+  if (batchTotal > 1) $('#title').textContent = `영수증 확인 (${done}/${batchTotal})`;
+  return true;
+}
 $('#fileIn').onchange = $('#fileGal').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  const blob = await resizeImage(f);
-  openForm(null, blob);
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  queue = []; for (const f of files) queue.push(await resizeImage(f));
+  batchTotal = queue.length;
+  nextFromQueue();
 };
 async function resizeImage(file, max = 1600) {
   let bmp;
@@ -264,7 +273,7 @@ function openForm(rec, blob) {
   if (rec) getPhoto(rec.id).then(setPv); else { setPv(blob); runOcr(); }
 }
 $('#fAmount').oninput = e => { const n = e.target.value.replace(/\D/g, ''); e.target.value = n ? fmt(n) : ''; };
-$('#btnCancel').onclick = () => show('list');
+$('#btnCancel').onclick = () => { queue = []; batchTotal = 0; show('list'); };
 $('#btnOcr').onclick = runOcr;
 
 const PROMPT = '이 이미지는 한국 영수증 또는 카드 매출전표입니다. 다음 값을 읽어 JSON 객체 하나만 출력하세요. 설명이나 코드블록은 쓰지 마세요.\n{"date":"YYYY-MM-DD","time":"HH:MM","merchant":"상호명","amount":정수}\n규칙: amount는 실제 결제(승인) 합계 금액이며 숫자만 씁니다. 읽을 수 없는 값은 date, time, merchant는 빈 문자열, amount는 0으로 둡니다. 연도가 두 자리면 20XX로 해석합니다.';
@@ -306,7 +315,7 @@ $('#btnSave').onclick = async () => {
   };
   if (cur.id) rec.id = cur.id;
   await saveRecord(rec, cur.id ? null : cur.blob);
-  show('list');
+  if (!nextFromQueue()) show('list');
 };
 $('#btnDel').onclick = async () => {
   if (!confirm('이 영수증과 사진을 삭제합니다. 되돌릴 수 없습니다. 계속하시겠습니까?')) return;
