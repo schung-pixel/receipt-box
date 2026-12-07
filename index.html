@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>영수증 보관함</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f24;--sub:#6b7280;--line:#e3e6ea;--pri:#1f6feb;--danger:#d92d20;--ok:#12805c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#1a1d23;--tx:#eceff3;--sub:#98a1ad;--line:#2b3038;--pri:#4c8dff;--danger:#ff6b60;--ok:#4cc79a}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 -apple-system,"Noto Sans KR","Malgun Gothic",sans-serif}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:calc(12px + env(safe-area-inset-top)) 16px 12px;font-weight:700;font-size:18px}
+main{padding:12px 12px 24px;max-width:640px;margin:0 auto}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--sub);margin:12px 0 4px}
+input,textarea,select{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+textarea{min-height:72px;resize:vertical}
+button{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:var(--pri);color:#fff;font-weight:600}
+button.sub{background:var(--bg);color:var(--tx);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.item{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.thumb{width:52px;height:52px;border-radius:8px;object-fit:cover;background:var(--bg);flex:none}
+.grow{flex:1;min-width:0}
+.t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-weight:700;white-space:nowrap}
+.sum{display:flex;justify-content:space-between;align-items:baseline}
+.sum b{font-size:22px}
+.preview{width:100%;max-height:260px;object-fit:contain;border-radius:10px;background:#000}
+.msg{font-size:13px;margin-top:8px;color:var(--sub)}.msg.err{color:var(--danger)}.msg.ok{color:var(--ok)}
+.hint{font-size:12px;color:var(--sub);margin-top:4px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:transparent;color:var(--sub);padding:8px 4px;font-size:12px;font-weight:600;border-radius:8px}
+nav button.on{color:var(--pri)}
+nav button .i{display:block;font-size:20px;line-height:1.2}
+nav button.cam{background:var(--pri);color:#fff;margin:0 6px;border-radius:14px}
+.empty{text-align:center;color:var(--sub);padding:32px 0}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header id="title">영수증 보관함</header>
+<main>
+
+<section id="v-list" class="on">
+  <div class="card">
+    <div class="row"><input type="month" id="fMonth"><input type="search" id="fQuery" placeholder="사용처, 동석자, 메모 검색"></div>
+    <div class="sum" style="margin-top:12px"><span id="sumCount" class="hint"></span><b id="sumAmt">0원</b></div>
+  </div>
+  <div class="row" style="margin-bottom:12px"><button class="sub" id="btnGal">갤러리에서 사진 선택</button></div>
+  <div class="card" id="listBox"></div>
+</section>
+
+<section id="v-form">
+  <div class="card">
+    <img id="pv" class="preview" alt="영수증 사진">
+    <div class="row" style="margin-top:10px">
+      <button class="sub" id="btnOcr">다시 인식</button>
+      <button class="sub" id="btnPhotoDown" style="display:none">사진 저장</button>
+    </div>
+    <div class="msg" id="ocrMsg"></div>
+  </div>
+  <div class="card">
+    <div class="row">
+      <div><label>사용일자</label><input type="date" id="fDate"></div>
+      <div><label>결제 시각</label><input type="time" id="fTime"></div>
+    </div>
+    <label>사용처</label><input id="fMerchant" placeholder="상호명">
+    <label>금액(원)</label><input id="fAmount" inputmode="numeric" placeholder="0">
+    <label>동석자</label><input id="fComp" placeholder="쉼표로 구분">
+    <div class="row" style="margin-top:8px"><button class="sub" id="btnCal">캘린더에서 동석자 채우기</button></div>
+    <div class="hint" id="calHint"></div>
+    <label>메모</label><textarea id="fMemo"></textarea>
+  </div>
+  <div class="row">
+    <button class="sub" id="btnCancel">취소</button>
+    <button id="btnSave">저장</button>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="danger" id="btnDel" style="display:none">이 영수증 삭제</button></div>
+</section>
+
+<section id="v-export">
+  <div class="card">
+    <b>내려받기</b>
+    <div class="row"><div><label>시작일</label><input type="date" id="eFrom"></div><div><label>종료일</label><input type="date" id="eTo"></div></div>
+    <div class="row" style="margin-top:14px">
+      <button id="btnZip">사진과 내역 ZIP</button>
+      <button class="sub" id="btnXlsx">내역 엑셀만</button>
+    </div>
+    <div class="msg" id="exMsg"></div>
+    <div class="hint">ZIP에는 사진 폴더와 내역.xlsx가 함께 들어 있습니다. 사진 파일명은 사용일자_사용처_금액.jpg 형식입니다.</div>
+  </div>
+</section>
+
+<section id="v-set">
+  <div class="card">
+    <b>영수증 인식(Claude API)</b>
+    <label>API 키</label><input id="sKey" type="password" placeholder="sk-ant-..." autocomplete="off">
+    <label>모델</label><input id="sModel" placeholder="claude-haiku-5-5">
+    <div class="hint">API 키는 이 기기의 브라우저 저장소에만 보관되며, 인식할 때 Anthropic 서버로만 전송됩니다.</div>
+  </div>
+  <div class="card">
+    <b>구글 캘린더(동석자 자동 채움)</b>
+    <label>OAuth 클라이언트 ID</label><input id="sCid" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+    <div class="hint">읽기 전용 권한만 요청합니다. 결제 시각 전후 3시간 안의 일정에서 참석자를 가져옵니다.</div>
+  </div>
+  <button id="btnSetSave" style="width:100%">설정 저장</button>
+  <div class="msg" id="setMsg"></div>
+  <div class="card" style="margin-top:16px">
+    <b>보관 상태</b>
+    <div class="hint" id="storeInfo"></div>
+    <div class="hint">영수증 내역과 사진은 이 기기 안에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지므로, 주기적으로 내려받기 탭에서 백업해 두시기 바랍니다.</div>
+  </div>
+</section>
+
+</main>
+
+<input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="fileGal" accept="image/*" hidden>
+
+<nav>
+  <button data-v="list" class="on"><span class="i">☰</span>목록</button>
+  <button class="cam" id="navCam"><span class="i">＋</span>촬영</button>
+  <button data-v="export"><span class="i">⇩</span>내려받기</button>
+  <button data-v="set"><span class="i">⚙</span>설정</button>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+const $ = s => document.querySelector(s);
+const fmt = n => (Number(n) || 0).toLocaleString('ko-KR');
+const cfg = () => ({ key: localStorage.rcKey || '', model: localStorage.rcModel || 'claude-haiku-5-5', cid: localStorage.rcCid || '' });
+
+/* ---------- IndexedDB ---------- */
+let db;
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('receipts-db', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('receipts', { keyPath: 'id', autoIncrement: true }); d.createObjectStore('photos'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const allReceipts = () => reqP(db.transaction('receipts').objectStore('receipts').getAll());
+const getPhoto = id => reqP(db.transaction('photos').objectStore('photos').get(id));
+async function saveRecord(rec, blob) {
+  const t = db.transaction(['receipts', 'photos'], 'readwrite');
+  const id = await reqP(t.objectStore('receipts').put(rec));
+  if (blob) t.objectStore('photos').put(blob, id);
+  return new Promise((res, rej) => { t.oncomplete = () => res(id); t.onerror = () => rej(t.error); });
+}
+function delRecord(id) {
+  const t = db.transaction(['receipts', 'photos'], 'readwrite');
+  t.objectStore('receipts').delete(id); t.objectStore('photos').delete(id);
+  return new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
+}
+
+/* ---------- 화면 전환 ---------- */
+const titles = { list: '영수증 보관함', form: '영수증 확인', export: '내려받기', set: '설정' };
+function show(v) {
+  document.querySelectorAll('main > section').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  document.querySelectorAll('nav button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#title').textContent = titles[v];
+  window.scrollTo(0, 0);
+  if (v === 'list') renderList();
+}
+document.querySelectorAll('nav button[data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
+
+/* ---------- 목록 ---------- */
+let urls = [];
+async function renderList() {
+  urls.forEach(URL.revokeObjectURL); urls = [];
+  const m = $('#fMonth').value, q = $('#fQuery').value.trim().toLowerCase();
+  let rows = (await allReceipts()).filter(r => !m || (r.date || '').startsWith(m));
+  if (q) rows = rows.filter(r => [r.merchant, r.companions, r.memo].join(' ').toLowerCase().includes(q));
+  rows.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+  $('#sumCount').textContent = rows.length + '건';
+  $('#sumAmt').textContent = fmt(rows.reduce((s, r) => s + (r.amount || 0), 0)) + '원';
+  const box = $('#listBox'); box.textContent = '';
+  if (!rows.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = '저장된 영수증이 없습니다. 아래 촬영 버튼을 눌러 주세요.'; box.append(d); return; }
+  for (const r of rows) {
+    const el = document.createElement('div'); el.className = 'item';
+    const img = document.createElement('img'); img.className = 'thumb';
+    getPhoto(r.id).then(b => { if (b) { const u = URL.createObjectURL(b); urls.push(u); img.src = u; } });
+    const g = document.createElement('div'); g.className = 'grow';
+    const a = document.createElement('div'); a.className = 't1'; a.textContent = r.merchant || '(사용처 없음)';
+    const b = document.createElement('div'); b.className = 't2'; b.textContent = r.date + (r.time ? ' ' + r.time : '') + (r.companions ? ' / ' + r.companions : '');
+    g.append(a, b);
+    const am = document.createElement('div'); am.className = 'amt'; am.textContent = fmt(r.amount) + '원';
+    el.append(img, g, am);
+    el.onclick = () => openForm(r);
+    box.append(el);
+  }
+}
+$('#fMonth').value = new Date().toISOString().slice(0, 7);
+$('#fMonth').onchange = $('#fQuery').oninput = renderList;
+
+/* ---------- 촬영, 이미지 처리 ---------- */
+$('#navCam').onclick = () => $('#fileIn').click();
+$('#btnGal').onclick = () => $('#fileGal').click();
+$('#fileIn').onchange = $('#fileGal').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const blob = await resizeImage(f);
+  openForm(null, blob);
+};
+async function resizeImage(file, max = 1600) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+  const w = bmp.width, h = bmp.height, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+}
+const blobToB64 = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.readAsDataURL(b); });
+
+/* ---------- 입력 화면 ---------- */
+let cur = { id: null, blob: null, pvUrl: null };
+function openForm(rec, blob) {
+  cur = { id: rec ? rec.id : null, blob: blob || null, pvUrl: null };
+  $('#fDate').value = rec ? rec.date : new Date().toISOString().slice(0, 10);
+  $('#fTime').value = rec ? rec.time || '' : '';
+  $('#fMerchant').value = rec ? rec.merchant : '';
+  $('#fAmount').value = rec ? fmt(rec.amount) : '';
+  $('#fComp').value = rec ? rec.companions || '' : '';
+  $('#fMemo').value = rec ? rec.memo || '' : '';
+  $('#ocrMsg').textContent = ''; $('#ocrMsg').className = 'msg';
+  $('#calHint').textContent = '';
+  $('#btnDel').style.display = rec ? '' : 'none';
+  $('#btnPhotoDown').style.display = rec ? '' : 'none';
+  $('#btnOcr').disabled = false;
+  show('form');
+  const setPv = b => { if (b) { cur.blob = b; cur.pvUrl = URL.createObjectURL(b); $('#pv').src = cur.pvUrl; } };
+  if (rec) getPhoto(rec.id).then(setPv); else { setPv(blob); runOcr(); }
+}
+$('#fAmount').oninput = e => { const n = e.target.value.replace(/\D/g, ''); e.target.value = n ? fmt(n) : ''; };
+$('#btnCancel').onclick = () => show('list');
+$('#btnOcr').onclick = runOcr;
+
+const PROMPT = '이 이미지는 한국 영수증 또는 카드 매출전표입니다. 다음 값을 읽어 JSON 객체 하나만 출력하세요. 설명이나 코드블록은 쓰지 마세요.\n{"date":"YYYY-MM-DD","time":"HH:MM","merchant":"상호명","amount":정수}\n규칙: amount는 실제 결제(승인) 합계 금액이며 숫자만 씁니다. 읽을 수 없는 값은 date, time, merchant는 빈 문자열, amount는 0으로 둡니다. 연도가 두 자리면 20XX로 해석합니다.';
+async function runOcr() {
+  const c = cfg(), msg = $('#ocrMsg');
+  if (!cur.blob) return;
+  if (!c.key) { msg.className = 'msg err'; msg.textContent = '설정 탭에서 API 키를 먼저 입력해 주세요. 지금은 직접 입력하실 수 있습니다.'; return; }
+  msg.className = 'msg'; msg.innerHTML = '<span class="spin"></span>영수증을 읽는 중입니다.'; $('#btnOcr').disabled = true;
+  try {
+    const data = await blobToB64(cur.blob);
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: c.model, max_tokens: 300, messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } },
+        { type: 'text', text: PROMPT }] }] })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error && j.error.message || ('HTTP ' + r.status));
+    const txt = (j.content || []).map(x => x.text || '').join('');
+    const o = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(o.date)) $('#fDate').value = o.date;
+    if (/^\d{2}:\d{2}$/.test(o.time)) $('#fTime').value = o.time;
+    if (o.merchant) $('#fMerchant').value = o.merchant;
+    if (o.amount) $('#fAmount').value = fmt(parseInt(o.amount, 10));
+    msg.className = 'msg ok'; msg.textContent = '인식 완료. 값을 확인하고 필요하면 고쳐 주세요.';
+  } catch (e) {
+    msg.className = 'msg err'; msg.textContent = '인식에 실패했습니다: ' + e.message + ' (직접 입력하실 수 있습니다.)';
+  } finally { $('#btnOcr').disabled = false; }
+}
+
+$('#btnSave').onclick = async () => {
+  const date = $('#fDate').value;
+  if (!date) { alert('사용일자를 입력해 주세요.'); return; }
+  const rec = {
+    date, time: $('#fTime').value, merchant: $('#fMerchant').value.trim(),
+    amount: parseInt($('#fAmount').value.replace(/\D/g, '') || '0', 10),
+    companions: $('#fComp').value.trim(), memo: $('#fMemo').value.trim(), savedAt: Date.now()
+  };
+  if (cur.id) rec.id = cur.id;
+  await saveRecord(rec, cur.id ? null : cur.blob);
+  show('list');
+};
+$('#btnDel').onclick = async () => {
+  if (!confirm('이 영수증과 사진을 삭제합니다. 되돌릴 수 없습니다. 계속하시겠습니까?')) return;
+  await delRecord(cur.id); show('list');
+};
+$('#btnPhotoDown').onclick = () => {
+  if (!cur.blob) return;
+  download(cur.blob, photoName({ date: $('#fDate').value, merchant: $('#fMerchant').value, amount: parseInt($('#fAmount').value.replace(/\D/g, '') || '0', 10) }));
+};
+
+/* ---------- 구글 캘린더 ---------- */
+let gTok = null, gExp = 0;
+function getToken() {
+  return new Promise((res, rej) => {
+    if (gTok && Date.now() < gExp) return res(gTok);
+    const cid = cfg().cid;
+    if (!cid) return rej(new Error('설정 탭에서 OAuth 클라이언트 ID를 입력해 주세요.'));
+    if (!window.google || !google.accounts) return rej(new Error('구글 로그인 스크립트를 불러오지 못했습니다. 네트워크를 확인해 주세요.'));
+    google.accounts.oauth2.initTokenClient({
+      client_id: cid, scope: 'https://www.googleapis.com/auth/calendar.readonly',
+      callback: r => { if (r.error) return rej(new Error(r.error)); gTok = r.access_token; gExp = Date.now() + (r.expires_in - 60) * 1000; res(gTok); },
+      error_callback: e => rej(new Error(e.type || '로그인이 취소되었습니다.'))
+    }).requestAccessToken({ prompt: '' });
+  });
+}
+$('#btnCal').onclick = async () => {
+  const hint = $('#calHint'), date = $('#fDate').value, time = $('#fTime').value;
+  if (!date) { hint.textContent = '사용일자를 먼저 입력해 주세요.'; return; }
+  hint.className = 'hint'; hint.innerHTML = '<span class="spin"></span>캘린더를 확인하는 중입니다.';
+  try {
+    const tok = await getToken();
+    let center = time ? new Date(`${date}T${time}`) : null, from, to;
+    if (center) { from = new Date(center - 3 * 36e5); to = new Date(+center + 3 * 36e5); }
+    else { from = new Date(date + 'T00:00'); to = new Date(date + 'T23:59:59'); }
+    const u = 'https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=' + encodeURIComponent(from.toISOString()) + '&timeMax=' + encodeURIComponent(to.toISOString());
+    const r = await fetch(u, { headers: { Authorization: 'Bearer ' + tok } });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error && j.error.message || ('HTTP ' + r.status));
+    const evs = (j.items || []).filter(e => e.status !== 'cancelled' && e.start && e.start.dateTime &&
+      !(e.attendees || []).some(a => a.self && a.responseStatus === 'declined'));
+    if (!evs.length) { hint.textContent = '해당 시간대에 일정이 없습니다. 직접 입력해 주세요.'; return; }
+    const ref = center || new Date(evs[0].start.dateTime);
+    const dist = e => { const s = new Date(e.start.dateTime), t = new Date(e.end.dateTime); return ref >= s && ref <= t ? 0 : Math.min(Math.abs(ref - s), Math.abs(ref - t)); };
+    evs.sort((a, b) => dist(a) - dist(b));
+    const ev = evs[0];
+    const names = (ev.attendees || []).filter(a => !a.self && !a.resource && a.responseStatus !== 'declined').map(a => a.displayName || a.email);
+    $('#fComp').value = names.length ? names.join(', ') : (ev.summary || '');
+    hint.className = 'hint'; hint.textContent = '일정 「' + (ev.summary || '제목 없음') + '」 기준으로 채웠습니다. 다르면 직접 고쳐 주세요.';
+  } catch (e) { hint.className = 'hint msg err'; hint.textContent = '불러오지 못했습니다: ' + e.message; }
+};
+
+/* ---------- 내려받기 ---------- */
+const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1);
+const ymd = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+$('#eFrom').value = ymd(first); $('#eTo').value = ymd(today);
+const safe = s => (s || '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || '미상';
+const photoName = r => `${(r.date || '').replace(/-/g, '')}_${safe(r.merchant)}_${r.amount || 0}.jpg`;
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function pick() {
+  const f = $('#eFrom').value, t = $('#eTo').value;
+  return (await allReceipts()).filter(r => (!f || r.date >= f) && (!t || r.date <= t))
+    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+}
+function makeXlsx(rows) {
+  const aoa = [['사용일자', '결제 시각', '사용처', '금액', '동석자', '메모', '사진 파일명']];
+  rows.forEach(r => aoa.push([r.date, r.time || '', r.merchant, r.amount, r.companions || '', r.memo || '', r._name]));
+  aoa.push(['합계', '', '', rows.reduce((s, r) => s + (r.amount || 0), 0)]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [{ wch: 12 }, { wch: 9 }, { wch: 24 }, { wch: 12 }, { wch: 20 }, { wch: 28 }, { wch: 34 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '영수증');
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+}
+function nameAll(rows) {
+  const used = {};
+  rows.forEach(r => { let n = photoName(r), k = 1; while (used[n]) n = photoName(r).replace('.jpg', `_${++k}.jpg`); used[n] = 1; r._name = n; });
+}
+async function doExport(withZip) {
+  const m = $('#exMsg'); m.className = 'msg';
+  if (!window.XLSX || (withZip && !window.JSZip)) { m.className = 'msg err'; m.textContent = '내보내기 라이브러리를 아직 불러오지 못했습니다. 네트워크 연결 후 다시 시도해 주세요.'; return; }
+  const rows = await pick();
+  if (!rows.length) { m.textContent = '선택한 기간에 영수증이 없습니다.'; return; }
+  nameAll(rows);
+  const tag = ($('#eFrom').value + '_' + $('#eTo').value).replace(/-/g, '');
+  if (!withZip) { download(new Blob([makeXlsx(rows)]), `영수증내역_${tag}.xlsx`); m.className = 'msg ok'; m.textContent = rows.length + '건을 내려받았습니다.'; return; }
+  m.innerHTML = '<span class="spin"></span>압축하는 중입니다.';
+  const zip = new JSZip(), folder = zip.folder('사진');
+  for (const r of rows) { const b = await getPhoto(r.id); if (b) folder.file(r._name, b); }
+  zip.file('내역.xlsx', makeXlsx(rows));
+  download(await zip.generateAsync({ type: 'blob' }), `영수증_${tag}.zip`);
+  m.className = 'msg ok'; m.textContent = rows.length + '건을 내려받았습니다.';
+}
+$('#btnZip').onclick = () => doExport(true);
+$('#btnXlsx').onclick = () => doExport(false);
+
+/* ---------- 설정 ---------- */
+function loadSettings() { const c = cfg(); $('#sKey').value = c.key; $('#sModel').value = c.model; $('#sCid').value = c.cid; }
+$('#btnSetSave').onclick = () => {
+  localStorage.rcKey = $('#sKey').value.trim(); localStorage.rcModel = $('#sModel').value.trim() || 'claude-haiku-5-5'; localStorage.rcCid = $('#sCid').value.trim();
+  $('#setMsg').className = 'msg ok'; $('#setMsg').textContent = '저장했습니다.';
+};
+async function storeInfo() {
+  let t = '';
+  if (navigator.storage && navigator.storage.persist) { const p = await navigator.storage.persist(); t += p ? '영구 보관이 허용되었습니다. ' : '영구 보관이 아직 허용되지 않았습니다(앱을 홈 화면에 설치하면 허용 가능성이 높아집니다). '; }
+  if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); t += `사용 ${(e.usage / 1048576).toFixed(1)}MB`; }
+  $('#storeInfo').textContent = t;
+}
+
+/* ---------- 시작 ---------- */
+(async () => {
+  db = await openDB(); loadSettings(); renderList(); storeInfo();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
