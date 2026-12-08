@@ -527,9 +527,33 @@ $('#btnPhotoDown').onclick = () => {
 
 /* ---------- 구글 캘린더 ---------- */
 let gTok = null, gExp = 0;
+/* 설치한 앱: 휴대전화에 로그인된 구글 계정으로 캘린더 읽기 권한을 받음 */
+let gInit = '';
+const nPlug = n => Capacitor.Plugins[n] || Capacitor.registerPlugin(n);
+async function nativeGoogleToken() {
+  const cid = cfg().cid;
+  if (!cid) throw new Error('설정 탭에서 OAuth 클라이언트 ID를 입력해 주세요.');
+  const SL = nPlug('SocialLogin');
+  if (!SL) throw new Error('앱을 최신 버전으로 다시 설치해 주세요.');
+  if (gInit !== cid) { await SL.initialize({ google: { webClientId: cid, mode: 'online' } }); gInit = cid; }
+  try {
+    const r = await SL.login({ provider: 'google', options: { scopes: ['https://www.googleapis.com/auth/calendar.readonly'] } });
+    const at = r && r.result && r.result.accessToken;
+    const tok = at && (at.token || at);
+    if (!tok || typeof tok !== 'string') throw new Error('캘린더 권한을 받지 못했습니다.');
+    gTok = tok; gExp = Date.now() + 50 * 60 * 1000;
+    return gTok;
+  } catch (e) {
+    const m = String(e && e.message || e);
+    if (/cancel/i.test(m)) throw new Error('로그인이 취소되었습니다.');
+    if (/not implemented|not available/i.test(m)) throw new Error('앱을 최신 버전으로 다시 설치해 주세요.');
+    if (/DEVELOPER_ERROR|10:|developer/i.test(m)) throw new Error('구글 클라우드에 안드로이드용 로그인 정보가 등록되지 않았거나 지문이 다릅니다.');
+    throw new Error(m);
+  }
+}
 function getToken() {
   return new Promise((res, rej) => {
-    if (isNative) return rej(new Error('설치한 앱에서는 아직 구글 캘린더를 연결할 수 없습니다. Chrome 웹앱에서 사용해 주세요.'));
+    if (isNative) return nativeGoogleToken().then(res, rej);
     if (gTok && Date.now() < gExp) return res(gTok);
     const cid = cfg().cid;
     if (!cid) return rej(new Error('설정 탭에서 OAuth 클라이언트 ID를 입력해 주세요.'));
