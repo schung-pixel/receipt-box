@@ -17,7 +17,7 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 body.form-on{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 18px 10px;font-weight:700;font-size:22px;letter-spacing:-.3px;display:flex;align-items:center;gap:8px}
 header .back{display:none;background:transparent;color:var(--tx);padding:4px;margin-left:-6px}
-body.form-on header .back{display:inline-flex}
+body.form-on header .back,body.sub-on header .back{display:inline-flex}
 body.form-on header{font-size:18px}
 main{padding:4px 14px 24px;max-width:640px;margin:0 auto}
 section{display:none}section.on{display:block}
@@ -43,7 +43,9 @@ svg.ic.sm{width:18px;height:18px}
 .sum .mrow button{background:transparent;color:inherit;padding:6px;opacity:.85}
 .sum .mlabel{font-size:14px;font-weight:600;opacity:.9}
 .sum .tot{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.2}
-.sum .meta{font-size:13px;opacity:.85;margin-top:4px}
+.sum .meta{font-size:13px;opacity:.85}
+.sum .srow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.sum .srow button{flex:none;display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.18);color:inherit;padding:7px 11px;font-size:13px;border-radius:999px}
 .search{position:relative;margin-bottom:12px}
 .search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--mute)}
 .search input{padding-left:40px;background:var(--card)}
@@ -101,8 +103,8 @@ body.form-on nav{display:none}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:flex;align-items:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
 nav button{flex:1;background:transparent;color:var(--mute);padding:6px 4px;font-size:11px;font-weight:600;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button.on{color:var(--tx)}
-nav button.cam{color:var(--pri)}
-nav button.cam .plus{width:44px;height:44px;border-radius:50%;background:var(--pri);color:var(--onPri);display:flex;align-items:center;justify-content:center;margin-top:-18px;box-shadow:0 4px 12px rgba(37,99,235,.3)}
+nav button.cam{color:var(--mute);gap:0}
+nav button.cam .plus{width:52px;height:52px;border-radius:50%;background:var(--pri);color:var(--onPri);display:flex;align-items:center;justify-content:center;margin-top:-22px;box-shadow:0 4px 12px rgba(37,99,235,.3)}
 .sheetBg{display:none;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45)}
 .sheetBg.on{display:block}
 .sheet{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
@@ -145,7 +147,7 @@ nav button.cam .plus{width:44px;height:44px;border-radius:50%;background:var(--p
       <button id="mNext" aria-label="다음 달"><svg class="ic sm"><use href="#i-right"/></svg></button>
     </div>
     <div class="tot" id="sumAmt">0원</div>
-    <div class="meta" id="sumCount"></div>
+    <div class="srow"><div class="meta" id="sumCount"></div><button id="sumDl" aria-label="이 달 내려받기"><svg class="ic sm"><use href="#i-down"/></svg>내려받기</button></div>
     <input type="month" id="fMonth" hidden>
   </div>
   <div class="search"><svg class="ic sm"><use href="#i-search"/></svg><input type="search" id="fQuery" placeholder="사용처, 동석자, 메모 검색"></div>
@@ -257,8 +259,7 @@ nav button.cam .plus{width:44px;height:44px;border-radius:50%;background:var(--p
 
 <nav>
   <button data-v="list" class="on"><svg class="ic"><use href="#i-list"/></svg>목록</button>
-  <button class="cam" id="navCam"><span class="plus"><svg class="ic"><use href="#i-plus"/></svg></span>추가</button>
-  <button data-v="export"><svg class="ic"><use href="#i-down"/></svg>내려받기</button>
+  <button class="cam" id="navCam" aria-label="영수증 추가"><span class="plus"><svg class="ic"><use href="#i-plus"/></svg></span></button>
   <button data-v="set"><svg class="ic"><use href="#i-set"/></svg>설정</button>
 </nav>
 
@@ -299,6 +300,7 @@ function show(v) {
   document.querySelectorAll('nav button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('#title').textContent = titles[v];
   document.body.classList.toggle('form-on', v === 'form');
+  document.body.classList.toggle('sub-on', v === 'export');
   window.scrollTo(0, 0);
   if (v === 'list') renderList();
   if (v === 'export') setRange(document.querySelector('#eChips .chip.on')?.dataset.r || 'this');
@@ -306,6 +308,16 @@ function show(v) {
 }
 document.querySelectorAll('nav button[data-v]').forEach(b => b.onclick = () => { lastTab = b.dataset.v; show(b.dataset.v); });
 $('#btnBack').onclick = () => show('list');
+/* 합계 카드의 내려받기: 지금 보고 있는 달을 기간으로 잡아 내려받기 화면을 엶 */
+$('#sumDl').onclick = () => {
+  const [y, mo] = $('#fMonth').value.split('-').map(Number), n = new Date();
+  const k = y === n.getFullYear() && mo === n.getMonth() + 1 ? 'this' : (new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime() === new Date(y, mo - 1, 1).getTime() ? 'last' : '');
+  show('export');
+  if (!k) {
+    $('#eFrom').value = ymd(new Date(y, mo - 1, 1)); $('#eTo').value = ymd(new Date(y, mo, 0));
+    document.querySelectorAll('#eChips .chip').forEach(c => c.classList.remove('on')); updateCount();
+  } else setRange(k);
+};
 
 /* ---------- 목록 ---------- */
 let urls = [];
