@@ -78,4 +78,10 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
 }
 ''')
+# 5) 로그인 플러그인이 요구하는 androidx.browser 1.9.0은 compileSdk 36과 최신 빌드 도구가 필요하므로 1.8.0으로 고정
+rb = os.path.join(root, 'android', 'build.gradle')
+r = open(rb, encoding='utf-8').read()
+if "force 'androidx.browser:browser:1.8.0'" not in r:
+    r += "\nsubprojects {\n    configurations.all {\n        resolutionStrategy { force 'androidx.browser:browser:1.8.0' }\n    }\n}\n"
+    open(rb, 'w', encoding='utf-8').write(r)
 print('patched', run)
