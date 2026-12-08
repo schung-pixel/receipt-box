@@ -233,6 +233,9 @@ nav button:active:not(:disabled){transform:scale(.92)}
   <div class="card">
     <label>OAuth 클라이언트 ID</label><input id="sCid" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
     <div class="hint">읽기 전용 권한만 요청합니다. 결제 시각 전후 3시간 안의 일정에서 참석자를 가져옵니다.</div>
+    <div class="fmt" style="margin-top:10px;padding-bottom:0"><svg class="ic"><use href="#i-cal"/></svg><div class="ft"><b>구글 캘린더</b><span id="calState">연결 안 됨</span></div>
+      <div class="fb"><button id="btnCalLink" class="sub">연결하기</button></div></div>
+    <div class="msg" id="calMsg"></div>
   </div>
   <button id="btnSetSave" style="width:100%">설정 저장</button>
   <div class="msg" id="setMsg"></div>
@@ -320,7 +323,7 @@ function show(v) {
   window.scrollTo(0, 0);
   if (v === 'list') renderList();
   if (v === 'export') setRange(document.querySelector('#eChips .chip.on')?.dataset.r || 'this');
-  if (v === 'set') storeInfo();
+  if (v === 'set') { storeInfo(); calStateUI(); }
 }
 document.querySelectorAll('nav button[data-v]').forEach(b => b.onclick = () => { lastTab = b.dataset.v; show(b.dataset.v); });
 $('#btnBack').onclick = () => show('list');
@@ -948,7 +951,28 @@ $('#bkFile').onchange = async e => {
 };
 
 /* ---------- 설정 ---------- */
-function loadSettings() { const c = cfg(); $('#sKey').value = c.key; $('#sModel').value = c.model; $('#sCid').value = c.cid; }
+function loadSettings() { const c = cfg(); $('#sKey').value = c.key; $('#sModel').value = c.model; $('#sCid').value = c.cid; calStateUI(); }
+/* 캘린더 연결 상태: 앱은 한 번 연결하면 계속 자동, 웹은 로그인 후 약 1시간 */
+function calStateUI() {
+  const on = isNative ? !!localStorage.rcCalLinked : !!(gTok && Date.now() < gExp);
+  $('#calState').textContent = on ? (isNative ? '연결됨, 동석자를 자동으로 채웁니다' : '연결됨, 약 1시간 동안 자동으로 채웁니다') : '연결 안 됨';
+  $('#btnCalLink').textContent = on ? '다시 연결' : '연결하기';
+}
+$('#btnCalLink').onclick = async () => {
+  const m = $('#calMsg'), b = $('#btnCalLink');
+  const typed = $('#sCid').value.trim();
+  if (typed && typed !== cfg().cid) { localStorage.rcCid = typed; await syncCfg(); }
+  if (!cfg().cid) { m.className = 'msg err'; m.textContent = 'OAuth 클라이언트 ID를 먼저 입력해 주세요.'; return; }
+  b.disabled = true; m.className = 'msg'; m.textContent = '구글 계정을 확인하는 중입니다.';
+  try {
+    gTok = null; gExp = 0;
+    await getToken();
+    const n = await fillCompanions(gTok, true);
+    m.className = 'msg ok'; m.textContent = '연결했습니다.' + (n ? ` 동석자 ${n}건을 채웠습니다.` : '');
+    refreshList();
+  } catch (e) { m.className = 'msg err'; m.textContent = '연결하지 못했습니다: ' + e.message; }
+  b.disabled = false; calStateUI();
+};
 $('#btnSetSave').onclick = async () => {
   localStorage.rcKey = $('#sKey').value.trim(); localStorage.rcModel = $('#sModel').value.trim() || 'claude-haiku-5-5'; localStorage.rcCid = $('#sCid').value.trim();
   await syncCfg();
