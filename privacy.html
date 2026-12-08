@@ -1,0 +1,22 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>개인정보처리방침 | 영수증 보관함</title><link rel="icon" href="icon-192.png">
+<style>body{margin:0;font:16px/1.7 -apple-system,"Pretendard","Noto Sans KR",sans-serif;color:#16181c;background:#f2f4f8}main{max-width:720px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 6px}p,li{color:#33373d}.d{color:#8b919b;font-size:14px}a{color:#2f6bff}
+@media (prefers-color-scheme:dark){body{background:#101114;color:#eceef1}p,li{color:#c5c9d0}a{color:#7aa2ff}}</style></head><body><main>
+<h1>개인정보처리방침</h1><p class="d">시행일 2026년 12월 9일</p>
+<p>영수증 보관함(이하 "앱")은 개인이 자신의 영수증을 기록하고 보관하기 위해 만든 도구입니다. 앱은 별도의 서버를 운영하지 않으며, 이용자의 정보를 앱 개발자가 수집하거나 보관하지 않습니다.</p>
+<h2>1. 휴대전화에 저장되는 정보</h2>
+<p>영수증 사진, 사용일자, 결제 시각, 사용처, 금액, 동석자, 메모와 이용자가 입력한 설정값(API 키, OAuth 클라이언트 ID)은 이용자의 휴대전화 저장 공간에만 저장됩니다. 앱을 삭제하거나 브라우저 데이터를 지우면 함께 삭제됩니다.</p>
+<h2>2. 외부로 전송되는 정보</h2>
+<ul>
+<li>영수증 인식: 이용자가 추가한 영수증 사진을 이용자 본인의 API 키로 Anthropic(Claude API)에 보내 사용일자, 시각, 사용처, 금액을 읽어 옵니다. 전송된 사진의 처리는 Anthropic의 정책을 따릅니다.</li>
+<li>구글 캘린더: 이용자가 연결을 허용한 경우에 한해, 영수증 결제 시각 전후의 일정 제목과 참석자 이름을 읽기 전용으로 조회해 동석자 칸을 채웁니다. 캘린더 정보는 휴대전화 안에서만 사용되며, 일정을 만들거나 바꾸거나 다른 곳으로 보내지 않습니다.</li>
+</ul>
+<h2>3. 구글 사용자 데이터 이용</h2>
+<p>앱이 구글 API로 받은 정보의 이용과 이전은 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 서비스 사용자 데이터 정책</a>과 제한적 사용 요건을 따릅니다. 캘린더 정보는 동석자 자동 입력 외의 목적으로 쓰지 않고, 제3자에게 제공하거나 광고에 이용하지 않습니다.</p>
+<h2>4. 정보 삭제와 연결 해제</h2>
+<p>앱 안에서 영수증을 삭제하거나 앱을 삭제하면 저장된 정보가 지워집니다. 구글 캘린더 연결은 <a href="https://myaccount.google.com/permissions">구글 계정의 타사 앱 권한</a>에서 언제든 해제할 수 있습니다.</p>
+<h2>5. 변경</h2>
+<p>이 방침이 바뀌면 이 페이지에 시행일과 함께 게시합니다.</p>
+<p class="d">문의: <a href="https://github.com/schung-pixel/receipt-box/issues">GitHub 저장소 이슈</a><br><a href="./">영수증 보관함으로 돌아가기</a></p>
+</main></body></html>
