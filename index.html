@@ -598,8 +598,35 @@ async function findCompanions(date, time, tok) {
   const dist = e => { const s = new Date(e.start.dateTime), t = new Date(e.end.dateTime); return ref >= s && ref <= t ? 0 : Math.min(Math.abs(ref - s), Math.abs(ref - t)); };
   evs.sort((a, b) => dist(a) - dist(b));
   const ev = evs[0];
-  const names = (ev.attendees || []).filter(a => !a.self && !a.resource && a.responseStatus !== 'declined').map(a => a.displayName || a.email);
-  return { text: names.length ? names.join(', ') : (ev.summary || ''), summary: ev.summary || '제목 없음' };
+  return { text: await pickNames(ev), summary: ev.summary || '제목 없음' };
+}
+/* 일정 제목과 참석자에서 사람 이름만 골라냄. 직함, 회사, 장소, 점심 같은 말은 뺌 */
+const nameCache = new Map();
+async function pickNames(ev) {
+  const att = (ev.attendees || []).filter(a => !a.self && !a.resource && a.responseStatus !== 'declined');
+  const plain = att.map(a => a.displayName).filter(Boolean);
+  const key = cfg().key;
+  if (!key) return plain.join(', ');
+  const ck = (ev.id || '') + '|' + (ev.updated || '');
+  if (nameCache.has(ck)) return nameCache.get(ck);
+  const info = '제목: ' + (ev.summary || '') + '\n참석자: ' + (att.map(a => a.displayName ? `${a.displayName} <${a.email || ''}>` : (a.email || '')).join('; ') || '없음');
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: cfg().model || 'claude-haiku-5-5', max_tokens: 200, messages: [{ role: 'user', content:
+      '아래 구글 캘린더 일정에서 함께 만난 사람의 이름만 골라 주세요.\n' +
+      '규칙: 사람 이름만 넣고 직함(대표, 이사, 교수, 님 등), 회사명, 장소, 점심, 저녁, 회의, 미팅 같은 말은 모두 뺍니다. ' +
+      '참석자가 이메일만 있으면 이메일에서 이름이 분명할 때만 넣고, 애매하면 넣지 않습니다. 이름이 하나도 없으면 빈 배열입니다.\n' +
+      '답은 다른 말 없이 {"names":["이름1","이름2"]} 형식의 JSON 한 줄로만 합니다.\n\n' + info }] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error && j.error.message || ('HTTP ' + r.status));
+  const t = (j.content || []).map(c => c.text || '').join('');
+  let names = plain;
+  try { const m = t.match(/\{[\s\S]*\}/); const o = JSON.parse(m[0]); if (Array.isArray(o.names)) names = o.names.map(x => String(x).trim()).filter(Boolean); } catch {}
+  const out = [...new Set(names)].join(', ');
+  nameCache.set(ck, out);
+  return out;
 }
 $('#btnCal').onclick = async () => {
   const hint = $('#calHint'), date = $('#fDate').value, time = $('#fTime').value;
@@ -608,6 +635,7 @@ $('#btnCal').onclick = async () => {
   try {
     const f = await findCompanions(date, time, await getToken());
     if (!f) { hint.textContent = '해당 시간대에 일정이 없습니다. 직접 입력해 주세요.'; return; }
+    if (!f.text) { hint.className = 'hint'; hint.textContent = '일정 「' + f.summary + '」에서 사람 이름을 찾지 못했습니다. 직접 입력해 주세요.'; return; }
     $('#fComp').value = f.text;
     hint.className = 'hint'; hint.textContent = '일정 「' + f.summary + '」 기준으로 채웠습니다. 다르면 직접 고쳐 주세요.';
   } catch (e) { hint.className = 'hint msg err'; hint.textContent = '불러오지 못했습니다: ' + e.message; }
