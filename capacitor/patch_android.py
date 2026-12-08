@@ -35,14 +35,19 @@ if 'permission.CAMERA' not in m:
     m = m.replace('</manifest>', add + '</manifest>')
 open(mp, 'w', encoding='utf-8').write(m)
 
-# 3) 아이콘: 적응형 아이콘 정의를 지우고 PNG 하나로 통일
-src = Image.open(os.path.join(root, '..', 'icon-512.png')).convert('RGBA')
+# 3) 아이콘: 적응형 아이콘(배경 + 전경)과 구형 런처용 PNG를 함께 넣는다
 res = os.path.join(app, 'src', 'main', 'res')
-for x in glob.glob(os.path.join(res, 'mipmap-anydpi-v26', 'ic_launcher*.xml')):
-    os.remove(x)
-for d, sz in {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}.items():
-    for n in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'):
-        p = os.path.join(res, 'mipmap-' + d, n)
-        if os.path.exists(p):
-            src.resize((sz, sz), Image.LANCZOS).save(p)
+full = Image.open(os.path.join(root, '..', 'icon-512.png')).convert('RGBA')
+fg = Image.open(os.path.join(root, 'res', 'ic_launcher_foreground.png')).convert('RGBA')
+bg = Image.open(os.path.join(root, 'res', 'ic_launcher_background.png')).convert('RGBA')
+for d, k in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
+    od = os.path.join(res, 'mipmap-' + d); os.makedirs(od, exist_ok=True)
+    full.resize((int(48 * k), int(48 * k)), Image.LANCZOS).save(os.path.join(od, 'ic_launcher.png'))
+    full.resize((int(48 * k), int(48 * k)), Image.LANCZOS).save(os.path.join(od, 'ic_launcher_round.png'))
+    fg.resize((int(108 * k), int(108 * k)), Image.LANCZOS).save(os.path.join(od, 'ic_launcher_foreground.png'))
+    bg.resize((int(108 * k), int(108 * k)), Image.LANCZOS).save(os.path.join(od, 'ic_launcher_background.png'))
+ad = os.path.join(res, 'mipmap-anydpi-v26'); os.makedirs(ad, exist_ok=True)
+xml = '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@mipmap/ic_launcher_background"/>\n    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n'
+for n in ('ic_launcher.xml', 'ic_launcher_round.xml'):
+    open(os.path.join(ad, n), 'w', encoding='utf-8').write(xml)
 print('patched', run)

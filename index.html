@@ -3,32 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <title>영수증 보관함</title>
 <style>
-:root{--bg:#f4f5f7;--card:#fff;--card2:#f0f2f5;--tx:#16181c;--sub:#5f6672;--mute:#8b919b;--line:#e6e8ec;--pri:#2563eb;--priBg:#e8effd;--priTx:#1d4ed8;--onPri:#fff;--danger:#d92d20;--ok:#12805c;--warn:#a15c07;--warnBg:#fdf3e3;--shadow:0 1px 2px rgba(16,24,40,.05)}
-@media (prefers-color-scheme:dark){:root{--bg:#111214;--card:#1b1d21;--card2:#24272c;--tx:#eceef1;--sub:#a3a9b3;--mute:#7b818b;--line:#2c3036;--pri:#5b8cff;--priBg:#1c2a4a;--priTx:#a9c2ff;--onPri:#0b1020;--danger:#ff7a6e;--ok:#4cc79a;--warn:#f2b45a;--warnBg:#3a2b12;--shadow:none}}
+:root{--bg:#f2f4f8;--card:#fff;--card2:#f0f2f6;--tx:#16181c;--sub:#5f6672;--mute:#8b919b;--line:#eceef2;--pri:#2f6bff;--priBg:#e9f0ff;--priTx:#2050d8;--onPri:#fff;--danger:#d92d20;--ok:#12805c;--warn:#a15c07;--warnBg:#fdf3e3;--dot:#f59e0b;--shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.03);--grad:linear-gradient(135deg,#4a86ff 0%,#2457e6 100%);--gradShadow:0 10px 24px rgba(47,107,255,.25);--ease:cubic-bezier(.2,.8,.2,1)}
+@media (prefers-color-scheme:dark){:root{--bg:#111214;--card:#1b1d21;--card2:#24272c;--tx:#eceef1;--sub:#a3a9b3;--mute:#7b818b;--line:#2c3036;--pri:#5b8cff;--priBg:#1c2a4a;--priTx:#a9c2ff;--onPri:#0b1020;--danger:#ff7a6e;--ok:#4cc79a;--warn:#f2b45a;--warnBg:#3a2b12;--dot:#f2b45a;--shadow:none;--grad:linear-gradient(135deg,#3d72ee 0%,#2148b4 100%);--gradShadow:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 -apple-system,"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
 body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 body.form-on{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 18px 10px;font-weight:700;font-size:22px;letter-spacing:-.3px;display:flex;align-items:center;gap:8px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 18px 10px;font-weight:700;font-size:23px;letter-spacing:-.5px;display:flex;align-items:center;gap:8px}
 header .back{display:none;background:transparent;color:var(--tx);padding:4px;margin-left:-6px}
 body.form-on header .back,body.sub-on header .back{display:inline-flex}
 body.form-on header{font-size:18px}
 main{padding:4px 14px 24px;max-width:640px;margin:0 auto}
 section{display:none}section.on{display:block}
-.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card{background:var(--card);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
 .sec-t{font-size:13px;font-weight:600;color:var(--sub);margin:18px 4px 8px}
 label{display:block;font-size:13px;color:var(--sub);margin:14px 0 6px}
 label:first-child{margin-top:0}
-input,textarea,select{width:100%;font:inherit;color:var(--tx);background:var(--card2);border:1px solid transparent;border-radius:12px;padding:12px 14px;outline:none}
+input,textarea,select{width:100%;font:inherit;color:var(--tx);background:var(--card2);border:1px solid transparent;border-radius:14px;padding:12px 14px;outline:none;transition:border-color .2s,background-color .2s}
 input:focus,textarea:focus{border-color:var(--pri);background:var(--card)}
 textarea{min-height:76px;resize:vertical}
-button{font:inherit;border:0;border-radius:12px;padding:13px 14px;background:var(--pri);color:var(--onPri);font-weight:600;cursor:pointer}
+button{font:inherit;border:0;border-radius:14px;padding:13px 14px;background:var(--pri);color:var(--onPri);font-weight:600;cursor:pointer}
 button.sub{background:var(--card2);color:var(--tx)}
 button.ghost{background:transparent;color:var(--sub);padding:10px}
 button.danger{background:transparent;color:var(--danger);font-weight:500}
@@ -38,30 +40,30 @@ input[type=date],input[type=time]{min-width:0;padding-right:8px}
 svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 svg.ic.sm{width:18px;height:18px}
 /* 목록 */
-.sum{background:var(--pri);color:var(--onPri);border-radius:18px;padding:16px 18px;margin-bottom:12px}
+.sum{background:var(--grad);color:#fff;border-radius:22px;padding:18px 20px;margin-bottom:14px;box-shadow:var(--gradShadow)}
 .sum .mrow{display:flex;align-items:center;justify-content:space-between;margin:-4px -6px 6px}
 .sum .mrow button{background:transparent;color:inherit;padding:6px;opacity:.85}
 .sum .mlabel{font-size:14px;font-weight:600;opacity:.9}
-.sum .tot{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.2}
+.sum .tot{font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1.2;font-variant-numeric:tabular-nums}
 .sum .meta{font-size:13px;opacity:.85}
 .sum .srow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
 .sum .srow button{flex:none;display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.18);color:inherit;padding:7px 11px;font-size:13px;border-radius:999px}
 .search{position:relative;margin-bottom:12px}
 .search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--mute)}
-.search input{padding-left:40px;background:var(--card)}
-.grp{font-size:13px;font-weight:600;color:var(--sub);margin:16px 6px 6px;display:flex;justify-content:space-between}
+.search input{padding-left:40px;background:var(--card);box-shadow:var(--shadow)}
+.grp{font-size:13px;font-weight:600;color:var(--sub);margin:20px 8px 8px;display:flex;justify-content:space-between}
 .grp span:last-child{font-weight:500;color:var(--mute)}
-.list{background:var(--card);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
-.item{display:flex;gap:12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.list{background:var(--card);border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.item{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:background-color .15s}
 .item:last-child{border-bottom:0}
 .item:active{background:var(--card2)}
-.thumb{width:44px;height:44px;border-radius:10px;object-fit:cover;background:var(--card2);flex:none}
+.thumb{width:46px;height:46px;border-radius:14px;object-fit:cover;background:var(--card2);flex:none}
 .grow{flex:1;min-width:0}
-.t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t1{font-weight:600;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .amt{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .badge{display:inline-block;font-size:11px;font-weight:600;line-height:1;padding:4px 6px;border-radius:6px;margin-right:6px;vertical-align:2px}
-.badge.wait{color:var(--priTx);background:var(--priBg)}.badge.fail{color:var(--danger);background:transparent;border:1px solid currentColor;padding:3px 5px}.badge.chk{color:var(--warn);background:var(--warnBg)}
+.badge.wait{color:var(--priTx);background:var(--priBg)}.badge.fail{color:var(--danger);background:transparent;border:1px solid currentColor;padding:3px 5px}.badge.chk{font-size:0;width:7px;height:7px;padding:0;border-radius:50%;background:var(--dot);vertical-align:3px}
 .banner{display:flex;align-items:center;gap:10px;font-size:14px;padding:12px 14px}
 .banner .bt{flex:1}
 .banner button{flex:none;padding:9px 12px;font-size:14px}
@@ -104,16 +106,29 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);bord
 nav button{flex:1;background:transparent;color:var(--mute);padding:6px 4px;font-size:11px;font-weight:600;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button.on{color:var(--tx)}
 nav button.cam{color:var(--mute);gap:0}
-nav button.cam .plus{width:52px;height:52px;border-radius:50%;background:var(--pri);color:var(--onPri);display:flex;align-items:center;justify-content:center;margin-top:-22px;box-shadow:0 4px 12px rgba(37,99,235,.3)}
-.sheetBg{display:none;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45)}
-.sheetBg.on{display:block}
-.sheet{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+nav button.cam .plus{width:52px;height:52px;border-radius:50%;background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-22px;box-shadow:0 6px 16px rgba(47,107,255,.35)}
+.sheetBg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);opacity:0;visibility:hidden;transition:opacity .22s,visibility 0s .28s}
+.sheetBg.on{opacity:1;visibility:visible;transition:opacity .22s}
+.sheet{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;transform:translateY(calc(100% + 24px));transition:transform .28s var(--ease)}
+.sheetBg.on .sheet{transform:none}
+.sheet .grpb,.sheet button.cancel{border-radius:20px}
 .sheet .grpb{background:var(--card);border-radius:16px;overflow:hidden}
 .sheet button{width:100%;background:transparent;color:var(--tx);border-radius:0;display:flex;align-items:center;gap:12px;padding:16px 18px;font-weight:500;border-bottom:1px solid var(--line)}
 .sheet .grpb button:last-child{border-bottom:0}
 .sheet button.cancel{background:var(--card);border-radius:16px;justify-content:center;font-weight:600;border:0}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes s{to{transform:rotate(360deg)}}
+/* 전환 효과 */
+@keyframes vIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes barIn{from{transform:translateY(100%)}to{transform:none}}
+section.on{animation:vIn .26s var(--ease)}
+.actionbar{animation:barIn .28s var(--ease)}
+button{transition:transform .12s var(--ease),background-color .2s,color .2s,opacity .2s}
+button:active:not(:disabled){transform:scale(.97)}
+nav button:active:not(:disabled){transform:scale(.92)}
+.chip{transition:background-color .2s,color .2s,transform .12s}
+.sum .tot.flip{animation:vIn .3s var(--ease)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -380,7 +395,8 @@ async function renderList() {
   rows.forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
   Object.keys(byDay).sort().reverse().forEach(d => group(dayLabel(d), fmt(byDay[d].reduce((s, r) => s + (r.amount || 0), 0)) + '원', byDay[d]));
 }
-const shiftMonth = k => { const [y, mo] = $('#fMonth').value.split('-').map(Number); const d = new Date(y, mo - 1 + k, 1); $('#fMonth').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; renderList(); };
+const flipSum = () => { const t = $('#sumAmt'); t.classList.remove('flip'); void t.offsetWidth; t.classList.add('flip'); };
+const shiftMonth = k => { flipSum(); const [y, mo] = $('#fMonth').value.split('-').map(Number); const d = new Date(y, mo - 1 + k, 1); $('#fMonth').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; renderList(); };
 $('#mPrev').onclick = () => shiftMonth(-1);
 $('#mNext').onclick = () => shiftMonth(1);
 let rlTimer = null;
