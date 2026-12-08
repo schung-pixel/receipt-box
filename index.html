@@ -413,9 +413,10 @@ function renderBanner(all, rows) {
   };
   if (!cfg().key && all.some(isWaiting)) add('API 키를 입력하면 대기 중인 영수증 인식이 시작됩니다.', '설정', () => show('set'));
   const need = companionTargets(all);
-  if (cfg().cid && need.length) add(`동석자가 비어 있는 영수증 ${need.length}건`, '캘린더에서 채우기', async (bt, t) => {
+  const linked = isNative && localStorage.rcCalLinked;
+  if (cfg().cid && need.length && !linked) add(isNative ? `구글 캘린더를 한 번 연결하면 이후로는 동석자를 자동으로 채웁니다. 지금 대상 ${need.length}건` : `동석자가 비어 있는 영수증 ${need.length}건`, isNative ? '캘린더 연결' : '캘린더에서 채우기', async (bt, t) => {
     bt.disabled = true; t.textContent = '캘린더를 확인하는 중입니다.';
-    try { const n = await fillCompanions(await getToken(), true); t.textContent = `${n}건을 채웠습니다.`; setTimeout(refreshList, 1200); }
+    try { const n = await fillCompanions(await getToken(), true); t.textContent = `${n}건을 채웠습니다.` + (isNative ? ' 앞으로는 자동으로 채웁니다.' : ''); setTimeout(refreshList, 1800); }
     catch (e) { t.textContent = '불러오지 못했습니다: ' + e.message; bt.disabled = false; }
   });
 }
@@ -530,18 +531,30 @@ let gTok = null, gExp = 0;
 /* 설치한 앱: 휴대전화에 로그인된 구글 계정으로 캘린더 읽기 권한을 받음 */
 let gInit = '';
 const nPlug = n => Capacitor.Plugins[n] || Capacitor.registerPlugin(n);
-async function nativeGoogleToken() {
+async function nativeGoogleToken(silent) {
   const cid = cfg().cid;
   if (!cid) throw new Error('설정 탭에서 OAuth 클라이언트 ID를 입력해 주세요.');
   const SL = nPlug('SocialLogin');
   if (!SL) throw new Error('앱을 최신 버전으로 다시 설치해 주세요.');
   if (gInit !== cid) { await SL.initialize({ google: { webClientId: cid, mode: 'online' } }); gInit = cid; }
+  if (silent) {
+    /* 저장된 토큰이 아직 유효하면 그대로 사용 */
+    try {
+      const c = await SL.getAuthorizationCode({ provider: 'google' });
+      const t = c && (typeof c.accessToken === 'string' ? c.accessToken : c.accessToken && c.accessToken.token);
+      if (t) { gTok = t; gExp = Date.now() + 50 * 60 * 1000; return gTok; }
+    } catch {}
+  }
+  const opts = { scopes: ['https://www.googleapis.com/auth/calendar.readonly'] };
+  /* 무음: 이전에 허용한 계정을 자동 선택하고 권한 화면 없이 토큰만 다시 받음 */
+  if (silent) Object.assign(opts, { style: 'bottom', filterByAuthorizedAccounts: true, autoSelectEnabled: true });
   try {
-    const r = await SL.login({ provider: 'google', options: { scopes: ['https://www.googleapis.com/auth/calendar.readonly'] } });
+    const r = await SL.login({ provider: 'google', options: opts });
     const at = r && r.result && r.result.accessToken;
     const tok = at && (at.token || at);
     if (!tok || typeof tok !== 'string') throw new Error('캘린더 권한을 받지 못했습니다.');
     gTok = tok; gExp = Date.now() + 50 * 60 * 1000;
+    localStorage.rcCalLinked = '1';
     return gTok;
   } catch (e) {
     const m = String(e && e.message || e);
@@ -611,11 +624,23 @@ async function fillCompanions(tok, all) {
   }
   return n;
 }
-/* 로그인 토큰이 살아 있을 때만 조용히 채움(로그인 창은 띄우지 않음) */
+/* 동석자 자동 채움: 인식이 끝날 때, 앱을 열거나 다시 볼 때 실행.
+   웹은 로그인이 살아 있을 때만, 설치한 앱은 한 번 연결한 뒤로 화면 없이 다시 로그인해 채움 */
+let afBusy = false;
 async function autoFillCompanions() {
-  if (!cfg().cid || !gTok || Date.now() >= gExp) return;
-  try { if (await fillCompanions(gTok, false)) refreshList(); } catch {}
+  if (afBusy || !cfg().cid) return;
+  afBusy = true;
+  try {
+    if (!companionTargets(await allReceipts()).length) return;
+    let tok = gTok && Date.now() < gExp ? gTok : null;
+    if (!tok && isNative && localStorage.rcCalLinked) {
+      tok = await nativeGoogleToken(true).catch(() => null);
+      if (!tok) { delete localStorage.rcCalLinked; refreshList(); }
+    }
+    if (tok && await fillCompanions(tok, false)) refreshList();
+  } catch {} finally { afBusy = false; }
 }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && db) autoFillCompanions(); });
 
 /* ---------- 내려받기 ---------- */
 const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1);
