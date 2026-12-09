@@ -455,7 +455,7 @@ $('#fileIn').onchange = $('#fileGal').onchange = async e => {
   kick();
 };
 /* 영수증 사진 저장용 변환: 밝은 종이 영역만 잘라내고, 흑백으로 바꾼 뒤 글씨가 보일 만큼만 줄여 저장 */
-const PHOTO_V = 2;
+const PHOTO_V = 3;
 async function loadBitmap(src) {
   try { return await createImageBitmap(src, { imageOrientation: 'from-image' }); }
   catch { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(src); }); }
@@ -531,30 +531,51 @@ async function compactPhoto(src) {
   const bmp = await loadBitmap(src);
   const r = findPaper(bmp) || findInk(bmp);
   if (!r) {
-    /* 자를 곳을 못 찾으면 전체를 긴 변 1,600픽셀로 */
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    /* 자를 곳을 못 찾으면 전체를 긴 변 2,000픽셀로 */
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
     return toGrayJpeg(bmp, { x: 0, y: 0, w: bmp.width, h: bmp.height }, Math.round(bmp.width * k), Math.round(bmp.height * k));
   }
-  /* 영수증 폭을 900픽셀 안팎으로, 긴 영수증도 세로 2,600픽셀을 넘지 않게 */
-  const k = Math.min(1, 900 / Math.min(r.w, r.h * 1.6), 2600 / Math.max(r.w, r.h));
+  /* 영수증 폭을 1,200픽셀 안팎으로(작은 글씨도 읽히게), 긴 영수증은 세로 3,600픽셀까지 */
+  const k = Math.min(1, 1200 / Math.min(r.w, r.h * 1.6), 3600 / Math.max(r.w, r.h));
   return toGrayJpeg(bmp, r, Math.max(1, Math.round(r.w * k)), Math.max(1, Math.round(r.h * k)));
 }
+/* 흑백 변환 후 글씨 살리기:
+   1) 조명, 그림자 평탄화: 32픽셀 칸마다 종이 밝기(밝은 쪽 90%)를 구해 나눔
+   2) 명암 늘리기: 종이는 흰색으로, 가장 진한 글씨는 검정으로
+   3) 중간 밝기를 진하게(감열지의 연한 회색 글씨 보강) */
 function toGrayJpeg(bmp, r, W, H) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(bmp, r.x, r.y, r.w, r.h, 0, 0, W, H);
-  /* 흑백 변환 후 명암 늘리기: 종이는 더 하얗게, 글씨는 더 진하게(압축도 잘 됨) */
-  const im = x.getImageData(0, 0, W, H), d = im.data, hist = new Array(256).fill(0), N = W * H;
-  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0; d[i] = v; hist[v]++; }
-  let acc = 0, lo = 0, hi = 255;
-  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= N * 0.01) { lo = v; break; } }
-  acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= N * 0.25) { hi = v; break; } }
-  if (hi - lo < 40) { lo = 0; hi = 255; }
-  const lut = new Uint8ClampedArray(256); for (let v = 0; v < 256; v++) lut[v] = (v - lo) * 255 / (hi - lo);
-  for (let i = 0; i < d.length; i += 4) { const v = lut[d[i]]; d[i] = d[i + 1] = d[i + 2] = v; }
+  const im = x.getImageData(0, 0, W, H), d = im.data, N = W * H, g = new Float32Array(N);
+  for (let i = 0; i < N; i++) g[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000;
+  const B = 32, bw = Math.ceil(W / B), bh = Math.ceil(H / B), bg = new Float32Array(bw * bh);
+  const tmp = [];
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+    tmp.length = 0;
+    for (let yy = by * B; yy < Math.min(H, by * B + B); yy += 2) for (let xx = bx * B; xx < Math.min(W, bx * B + B); xx += 2) tmp.push(g[yy * W + xx]);
+    tmp.sort((p, q) => p - q);
+    const p90 = tmp[Math.floor(tmp.length * 0.9)] || 255;
+    bg[by * bw + bx] = p90 < 110 ? 255 : p90; /* 어두운 칸은 종이가 아닌 배경이므로 보정하지 않음 */
+  }
+  /* 칸 사이를 매끄럽게 이어 붙인 배경으로 나눔 */
+  const hist = new Array(256).fill(0);
+  for (let yy = 0; yy < H; yy++) {
+    const fy = Math.min(bh - 1, Math.max(0, yy / B - 0.5)), y0 = Math.floor(fy), y1 = Math.min(bh - 1, y0 + 1), ty = fy - y0;
+    for (let xx = 0; xx < W; xx++) {
+      const fx = Math.min(bw - 1, Math.max(0, xx / B - 0.5)), x0 = Math.floor(fx), x1 = Math.min(bw - 1, x0 + 1), tx = fx - x0;
+      const b0 = bg[y0 * bw + x0] * (1 - tx) + bg[y0 * bw + x1] * tx, b1 = bg[y1 * bw + x0] * (1 - tx) + bg[y1 * bw + x1] * tx;
+      const i = yy * W + xx, v = Math.min(255, g[i] / (b0 * (1 - ty) + b1 * ty) * 255);
+      g[i] = v; hist[v | 0]++;
+    }
+  }
+  /* 종이 밝기(235 이상)는 흰색으로, 그보다 어두운 글씨는 곡선으로 진하게 */
+  const hi = 235, lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(Math.min(1, v / hi), 4);
+  for (let i = 0; i < N; i++) { const v = lut[g[i] | 0]; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; }
   x.putImageData(im, 0, 0);
   bmp.close && bmp.close();
-  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.7));
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
 }
 const resizeImage = f => compactPhoto(f);
 
@@ -1042,7 +1063,7 @@ $('#zipSave').onclick = exZip;
 $('#xlsxSave').onclick = exXlsx;
 
 /* 새 버전 확인: 앱을 다시 볼 때 서버의 버전과 다르면(입력 중이 아닐 때) 새로 불러옴 */
-const APP_VER = 14;
+const APP_VER = 15;
 async function checkVersion() {
   try {
     const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();
