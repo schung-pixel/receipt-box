@@ -1093,7 +1093,7 @@ $('#zipSave').onclick = exZip;
 $('#xlsxSave').onclick = exXlsx;
 
 /* 새 버전 확인: 앱을 다시 볼 때 서버의 버전과 다르면(입력 중이 아닐 때) 새로 불러옴 */
-const APP_VER = 16;
+const APP_VER = 17;
 async function checkVersion() {
   try {
     const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();

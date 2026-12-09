@@ -21,7 +21,7 @@
   async function setKV(db, k, v) { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); return done(t); }
   const localDate = ts => { const d = new Date(ts); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
-  const PROMPT = '이 이미지는 한국 영수증 또는 카드 매출전표입니다. 다음 값을 읽어 JSON 객체 하나만 출력하세요. 설명이나 코드블록은 쓰지 마세요.\n{"date":"YYYY-MM-DD","time":"HH:MM","merchant":"상호명","amount":정수}\n규칙: amount는 실제 결제(승인) 합계 금액이며 숫자만 씁니다. 읽을 수 없는 값은 date, time, merchant는 빈 문자열, amount는 0으로 둡니다. 연도가 두 자리면 20XX로 해석합니다.';
+  const PROMPT = '이 이미지는 한국 영수증 또는 카드 매출전표입니다. 다음 값을 읽어 JSON 객체 하나만 출력하세요. 설명이나 코드블록은 쓰지 마세요.\n{"date":"YYYY-MM-DD","time":"HH:MM","merchant":"상호명","amount":정수}\n규칙: merchant는 실제로 결제한 매장 이름입니다. 백화점, 쇼핑몰, 공항, 호텔 안의 매장이면 시설 이름과 매장 이름을 함께 씁니다(예: 더현대서울 에이치키친). 지점명이 있으면 포함합니다. amount는 실제 결제(승인) 합계 금액이며 숫자만 씁니다. 읽을 수 없는 값은 date, time, merchant는 빈 문자열, amount는 0으로 둡니다. 연도가 두 자리면 20XX로 해석합니다.';
 
   async function toB64(blob) {
     const u = new Uint8Array(await blob.arrayBuffer());
@@ -123,26 +123,32 @@
       if (c.length) { amount = Math.max(...c); break; }
     }
 
-    /* 사용처: 가맹점명, 상호 같은 항목 우선. 없으면 맨 위쪽 줄 중 상호로 보이는 줄 */
-    let merchant = '';
+    /* 사용처: 가맹점명, 상호 같은 항목 우선. 없으면 맨 위쪽 줄 중 상호로 보이는 줄.
+       같은 줄에서 조각난 글자는 모두 이어 붙이고, 백화점이나 쇼핑몰 이름만 있으면 다음 줄의 매장명을 덧붙임 */
+    let merchant = '', mRow = -1;
+    const TAIL = /\s*(가맹점번호|사업자|등록번호|대표자|대표|전화|TEL|Tel|FAX|Fax|☎|POS|포스|\d{2,4}-\d{3,4}-\d{4}|\d{3}-\d{2}-\d{5}).*$/;
+    const clean = t => t.replace(TAIL, '').replace(/[:：]/g, ' ').replace(/^[\[\(<*\-=\s]+|[\]\)>*\-=\s]+$/g, '').replace(/\s+/g, ' ').trim();
     const MK = /(가맹점명|가맹점|상호명|상호|매장명|점포명|업체명|판매자)\s*[:：]?\s*/;
     for (let i = 0; i < rows.length && !merchant; i++) {
       const r = rows[i], m = r.t.match(MK);
       if (!m || /번호|주소|전화|대표자/.test(r.n.slice(0, 8))) continue;
-      let v = r.t.slice(m.index + m[0].length).trim();
-      if (!v && rows[i + 1]) v = rows[i + 1].t.trim();
-      v = v.replace(/\s{2,}.*$/, '').replace(/(TEL|Tel|전화|☎).*/, '').replace(/[:：]/g, '').trim();
-      if (/[가-힣A-Za-z]{2,}/.test(v) && !/^\d/.test(v)) merchant = v;
+      let v = clean(r.t.slice(m.index + m[0].length));
+      let at = i;
+      if (!v && rows[i + 1]) { v = clean(rows[i + 1].t); at = i + 1; }
+      if (/[가-힣A-Za-z]{2,}/.test(v) && !/^\d/.test(v)) { merchant = v; mRow = at; }
     }
+    const NOISE = /영수증|매출전표|카드전표|전표|고객용|가맹점용|보관용|신용승인|승인정보|사업자|등록번호|대표|TEL|Tel|전화|주소|www|http|POS|포스|No\.|NO\.|번호|일시|날짜|교환|환불|감사|안녕|반품|^[^가-힣A-Za-z]*$|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)|(로|길|동|번지)\s*\d/;
+    const okName = t => { const d = (t.match(/\d/g) || []).length; return t.length >= 2 && t.length <= 30 && !NOISE.test(t) && d / t.length <= 0.3 && /[가-힣A-Za-z]{2,}/.test(t); };
+    const stop = rows.findIndex(r => P1.test(r.n) || P2.test(r.n) || /품명|상품명|메뉴|단가|수량/.test(r.n));
+    const lim = Math.min(6, stop >= 0 ? stop : 6);
     if (!merchant) {
-      const NOISE = /영수증|매출전표|카드전표|전표|고객용|가맹점용|보관용|신용승인|승인정보|사업자|등록번호|대표|TEL|Tel|전화|주소|www|http|POS|포스|No\.|NO\.|번호|일시|날짜|교환|환불|감사|안녕|반품|^[^가-힣A-Za-z]*$|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)|(로|길|동|번지)\s*\d/;
-      const stop = rows.findIndex(r => P1.test(r.n) || P2.test(r.n) || /품명|상품명|메뉴|단가|수량/.test(r.n));
-      for (const r of rows.slice(0, Math.min(6, stop >= 0 ? stop : 6))) {
-        const t = r.items[0].t.replace(/^[\[\(<*\-=\s]+|[\]\)>*\-=\s]+$/g, '').trim();
-        const d = (t.match(/\d/g) || []).length;
-        if (t.length < 2 || t.length > 30 || NOISE.test(t) || d / t.length > 0.3 || !/[가-힣A-Za-z]{2,}/.test(t)) continue;
-        merchant = t; break;
-      }
+      for (let i = 0; i < lim; i++) { const t = clean(rows[i].t); if (okName(t)) { merchant = t; mRow = i; break; } }
+    }
+    /* 백화점, 쇼핑몰, 공항 등 시설 이름만 잡혔으면 바로 다음 줄의 매장명을 붙임 */
+    const MALL = /^(더현대|현대백화점|현대아울렛|롯데백화점|롯데아울렛|롯데몰|롯데월드몰|신세계|갤러리아|AK플라자|NC백화점|뉴코아|스타필드|코엑스|아이파크몰|타임스퀘어|IFC|여의도IFC|파르나스몰|용산아이파크몰|인천공항|김포공항|하나로마트)/i;
+    if (merchant && !/\s/.test(merchant) && MALL.test(merchant)) {
+      const nx = rows[mRow + 1] && clean(rows[mRow + 1].t);
+      if (nx && okName(nx) && !MALL.test(nx) && nx.length <= 20) merchant = merchant + ' ' + nx;
     }
     return { date, time, merchant, amount };
   }
