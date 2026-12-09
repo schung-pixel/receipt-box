@@ -159,4 +159,9 @@ m2 = open(mp, encoding='utf-8').read()
 if 'com.google.mlkit.vision.DEPENDENCIES' not in m2:
     m2 = m2.replace('</application>', '    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr_korean" />\n    </application>', 1)
     open(mp, 'w', encoding='utf-8').write(m2)
+# 7) Play 서비스 한국어 인식 라이브러리가 안드로이드 7.0(API 24) 이상을 요구
+vp = os.path.join(root, 'android', 'variables.gradle')
+v = open(vp, encoding='utf-8').read()
+v = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', v, count=1)
+open(vp, 'w', encoding='utf-8').write(v)
 print('patched', run)
