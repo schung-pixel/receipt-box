@@ -180,7 +180,7 @@ nav button:active:not(:disabled){transform:scale(.92)}
   <div class="sec-t">결제 정보</div>
   <div class="card">
     <label>금액(원)</label><input id="fAmount" class="amtIn" inputmode="numeric" placeholder="0">
-    <label>사용처</label><input id="fMerchant" placeholder="상호명">
+    <label>사용처</label><input id="fMerchant" placeholder="상호명" autocomplete="off" autocorrect="off" spellcheck="false">
     <div class="row">
       <div><label>사용일자</label><input type="date" id="fDate"></div>
       <div><label>결제 시각</label><input type="time" id="fTime"></div>
@@ -189,9 +189,9 @@ nav button:active:not(:disabled){transform:scale(.92)}
   <div class="sec-t">함께한 사람과 메모</div>
   <div class="card">
     <label>동석자</label>
-    <div class="inline"><input id="fComp" placeholder="쉼표로 구분"><button class="sub" id="btnCal" aria-label="캘린더에서 동석자 채우기"><svg class="ic sm"><use href="#i-cal"/></svg>캘린더</button></div>
+    <div class="inline"><input id="fComp" placeholder="쉼표로 구분" autocomplete="off" autocorrect="off" spellcheck="false"><button class="sub" id="btnCal" aria-label="캘린더에서 동석자 채우기"><svg class="ic sm"><use href="#i-cal"/></svg>캘린더</button></div>
     <div class="hint" id="calHint"></div>
-    <label>메모</label><textarea id="fMemo" placeholder="용도, 참석 목적 등"></textarea>
+    <label>메모</label><textarea id="fMemo" placeholder="용도, 참석 목적 등" autocorrect="off" spellcheck="false"></textarea>
   </div>
   <button class="danger" id="btnDel" style="display:none;width:100%;margin-top:4px">이 영수증 삭제</button>
 </section>
@@ -456,6 +456,12 @@ $('#fileIn').onchange = $('#fileGal').onchange = async e => {
 };
 /* 영수증 사진 저장용 변환: 밝은 종이 영역만 잘라내고, 흑백으로 바꾼 뒤 글씨가 보일 만큼만 줄여 저장 */
 const PHOTO_V = 3;
+/* 화면에서는 일반 캔버스, 워커에서는 OffscreenCanvas */
+function mkCanvas(w, h) {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+}
+function canvasJpeg(c, q) { return c.convertToBlob ? c.convertToBlob({ type: 'image/jpeg', quality: q }) : new Promise(res => c.toBlob(res, 'image/jpeg', q)); }
 async function loadBitmap(src) {
   try { return await createImageBitmap(src, { imageOrientation: 'from-image' }); }
   catch { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(src); }); }
@@ -463,7 +469,7 @@ async function loadBitmap(src) {
 /* 작게 줄인 흑백 영상에서 종이(밝은 영역) 중 가장 큰 덩어리의 테두리를 찾음. 구분이 안 되면 null */
 function findPaper(bmp) {
   const S = 240, k = S / Math.max(bmp.width, bmp.height), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const c = mkCanvas(w, h);
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, h);
   const d = x.getImageData(0, 0, w, h).data, n = w * h, g = new Uint8Array(n), hist = new Array(256).fill(0);
   for (let i = 0; i < n; i++) { const v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000 | 0; g[i] = v; hist[v]++; }
@@ -527,8 +533,7 @@ function findInk(bmp) {
   if ((x1 - x0) * (y1 - y0) > 0.85 * w * h) return null;
   return { x: x0 / k, y: y0 / k, w: (x1 - x0) / k, h: (y1 - y0) / k };
 }
-async function compactPhoto(src) {
-  const bmp = await loadBitmap(src);
+async function compactCore(bmp) {
   const r = findPaper(bmp) || findInk(bmp);
   if (!r) {
     /* 자를 곳을 못 찾으면 전체를 긴 변 2,000픽셀로 */
@@ -544,7 +549,7 @@ async function compactPhoto(src) {
    2) 명암 늘리기: 종이는 흰색으로, 가장 진한 글씨는 검정으로
    3) 중간 밝기를 진하게(감열지의 연한 회색 글씨 보강) */
 function toGrayJpeg(bmp, r, W, H) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const c = mkCanvas(W, H);
   const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(bmp, r.x, r.y, r.w, r.h, 0, 0, W, H);
   const im = x.getImageData(0, 0, W, H), d = im.data, N = W * H, g = new Float32Array(N);
@@ -575,7 +580,32 @@ function toGrayJpeg(bmp, r, W, H) {
   for (let i = 0; i < N; i++) { const v = lut[g[i] | 0]; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; }
   x.putImageData(im, 0, 0);
   bmp.close && bmp.close();
-  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
+  return canvasJpeg(c, 0.8);
+}
+/* 무거운 보정 계산은 별도 워커에서 실행해 입력, 스크롤이 끊기지 않게 함. 워커를 못 쓰면 화면에서 처리 */
+let photoWorker = null, pwSeq = 0;
+const pwWait = new Map();
+function getPhotoWorker() {
+  if (photoWorker !== null) return photoWorker;
+  try {
+    if (typeof OffscreenCanvas === 'undefined' || !OffscreenCanvas.prototype.convertToBlob) throw 0;
+    const src = [mkCanvas, canvasJpeg, findPaper, findInk, compactCore, toGrayJpeg].map(f => f.toString()).join('\n') +
+      '\nonmessage = async e => { const { id, bmp } = e.data; try { postMessage({ id, blob: await compactCore(bmp) }); } catch (err) { postMessage({ id, err: String(err && err.message || err) }); } };';
+    photoWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    photoWorker.onmessage = e => { const w = pwWait.get(e.data.id); if (!w) return; pwWait.delete(e.data.id); e.data.blob ? w.res(e.data.blob) : w.rej(new Error(e.data.err)); };
+    photoWorker.onerror = () => { photoWorker = false; for (const w of pwWait.values()) w.rej(new Error('worker')); pwWait.clear(); };
+  } catch { photoWorker = false; }
+  return photoWorker;
+}
+async function compactPhoto(src) {
+  const bmp = await loadBitmap(src);
+  const w = (bmp instanceof ImageBitmap) && getPhotoWorker();
+  if (w) {
+    try {
+      return await new Promise((res, rej) => { const id = ++pwSeq; pwWait.set(id, { res, rej }); w.postMessage({ id, bmp }, [bmp]); });
+    } catch { return compactCore(await loadBitmap(src)); }
+  }
+  return compactCore(bmp);
 }
 const resizeImage = f => compactPhoto(f);
 
@@ -1063,7 +1093,7 @@ $('#zipSave').onclick = exZip;
 $('#xlsxSave').onclick = exXlsx;
 
 /* 새 버전 확인: 앱을 다시 볼 때 서버의 버전과 다르면(입력 중이 아닐 때) 새로 불러옴 */
-const APP_VER = 15;
+const APP_VER = 16;
 async function checkVersion() {
   try {
     const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();
