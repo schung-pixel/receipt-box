@@ -253,8 +253,12 @@ nav button:active:not(:disabled){transform:scale(.92)}
   <div class="card">
     <div class="kv"><span>저장된 영수증</span><span id="stCount"></span></div>
     <div class="kv"><span>사용 용량</span><span id="stSize"></span></div>
+    <div class="kv"><span>사진 용량</span><span id="stPhoto"></span></div>
     <div class="kv"><span>영구 보관</span><span id="stPersist"></span></div>
     <div class="hint">영수증 내역과 사진은 이 기기 안에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지므로, 주기적으로 내려받기 탭에서 백업해 두시기 바랍니다.</div>
+    <div class="fmt" style="margin-top:10px;padding-bottom:0"><svg class="ic"><use href="#i-photo"/></svg><div class="ft"><b>기존 사진 줄이기</b><span>영수증 밖 배경을 자르고 흑백으로 압축</span></div>
+      <div class="fb"><button id="btnShrink" class="sub">줄이기</button></div></div>
+    <div class="msg" id="shrinkMsg"></div>
   </div>
   <p class="hint" style="text-align:center;margin:18px 0 4px"><a href="privacy.html" style="color:var(--sub)">개인정보처리방침</a> <span style="color:var(--mute)">|</span> <a href="terms.html" style="color:var(--sub)">서비스 약관</a></p>
 </section>
@@ -443,22 +447,116 @@ $('#fileIn').onchange = $('#fileGal').onchange = async e => {
   for (const f of files) {
     try {
       const blob = await resizeImage(f);
-      await saveRecord({ date: '', time: '', merchant: '', amount: 0, companions: '', memo: '', status: 'pending', checked: false, tries: 0, savedAt: Date.now() }, blob);
+      await saveRecord({ date: '', time: '', merchant: '', amount: 0, companions: '', memo: '', status: 'pending', checked: false, tries: 0, savedAt: Date.now(), photoV: PHOTO_V }, blob);
     } catch (err) { console.log('사진 처리 실패', err); }
   }
   renderList();
   registerSync();
   kick();
 };
-async function resizeImage(file, max = 1600) {
-  let bmp;
-  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
-  const w = bmp.width, h = bmp.height, k = Math.min(1, max / Math.max(w, h));
-  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+/* 영수증 사진 저장용 변환: 밝은 종이 영역만 잘라내고, 흑백으로 바꾼 뒤 글씨가 보일 만큼만 줄여 저장 */
+const PHOTO_V = 2;
+async function loadBitmap(src) {
+  try { return await createImageBitmap(src, { imageOrientation: 'from-image' }); }
+  catch { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(src); }); }
 }
+/* 작게 줄인 흑백 영상에서 종이(밝은 영역) 중 가장 큰 덩어리의 테두리를 찾음. 구분이 안 되면 null */
+function findPaper(bmp) {
+  const S = 240, k = S / Math.max(bmp.width, bmp.height), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, n = w * h, g = new Uint8Array(n), hist = new Array(256).fill(0);
+  for (let i = 0; i < n; i++) { const v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000 | 0; g[i] = v; hist[v]++; }
+  /* 오츠 방식으로 종이와 배경을 가르는 밝기 기준 */
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sB = 0, wB = 0, best = 0, th = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break;
+    sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2;
+    if (v > best) { best = v; th = t; }
+  }
+  if (best / (n * n) < 300) return null; /* 밝기 차이가 작아 종이와 배경 구분이 어려움 */
+  /* 밝은 픽셀의 연결 덩어리 중 가장 큰 것(글씨 사이 틈은 메워지도록 한 칸씩 넓혀 판정) */
+  const m = new Uint8Array(n);
+  for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+    let on = 0;
+    for (let dy = -1; dy <= 1 && !on; dy++) for (let dx = -1; dx <= 1; dx++) { const X = xx + dx, Y = yy + dy; if (X >= 0 && Y >= 0 && X < w && Y < h && g[Y * w + X] > th) { on = 1; break; } }
+    m[yy * w + xx] = on;
+  }
+  const seen = new Uint8Array(n), q = new Int32Array(n); let bestBox = null, bestA = 0;
+  for (let i = 0; i < n; i++) {
+    if (!m[i] || seen[i]) continue;
+    let qh = 0, qt = 0, a = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; q[qt++] = i; seen[i] = 1;
+    while (qh < qt) {
+      const p = q[qh++], px = p % w, py = (p / w) | 0; a++;
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+      for (const np of [p - 1, p + 1, p - w, p + w]) {
+        if (np < 0 || np >= n || seen[np] || !m[np]) continue;
+        if ((np === p - 1 && px === 0) || (np === p + 1 && px === w - 1)) continue;
+        seen[np] = 1; q[qt++] = np;
+      }
+    }
+    if (a > bestA) { bestA = a; bestBox = [x0, y0, x1, y1]; }
+  }
+  if (!bestBox) return null;
+  const [x0, y0, x1, y1] = bestBox, boxA = (x1 - x0 + 1) * (y1 - y0 + 1);
+  if (boxA > 0.9 * n || boxA < 0.08 * n) return null; /* 거의 전체이거나 너무 작으면 자르지 않음 */
+  const mx = Math.round((x1 - x0) * 0.03) + 2, my = Math.round((y1 - y0) * 0.03) + 2;
+  return { x: Math.max(0, x0 - mx) / k, y: Math.max(0, y0 - my) / k, w: (Math.min(w - 1, x1 + mx) - Math.max(0, x0 - mx) + 1) / k, h: (Math.min(h - 1, y1 + my) - Math.max(0, y0 - my) + 1) / k };
+}
+/* 종이와 배경이 비슷할 때(흰 책상 등): 글씨(어두운 점)가 모인 영역을 기준으로 자름 */
+function findInk(bmp) {
+  const S = 320, k = S / Math.max(bmp.width, bmp.height), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+  for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000 | 0;
+  const sorted = Array.from(g).sort((a, b) => a - b), bgv = sorted[sorted.length >> 1], th = bgv - 60;
+  if (th < 40) return null;
+  const xs = [], ys = [];
+  for (let yy = 1; yy < h - 1; yy++) for (let xx = 1; xx < w - 1; xx++) {
+    const i = yy * w + xx; if (g[i] > th) continue;
+    if (g[i - 1] <= th || g[i + 1] <= th || g[i - w] <= th || g[i + w] <= th) { xs.push(xx); ys.push(yy); }
+  }
+  if (xs.length < 30) return null;
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+  const q = (a, p) => a[Math.min(a.length - 1, Math.max(0, Math.round(p * (a.length - 1))))];
+  let x0 = q(xs, 0.002), x1 = q(xs, 0.998), y0 = q(ys, 0.002), y1 = q(ys, 0.998);
+  const mx = (x1 - x0) * 0.12 + 4, my = (y1 - y0) * 0.05 + 4;
+  x0 = Math.max(0, x0 - mx); y0 = Math.max(0, y0 - my); x1 = Math.min(w, x1 + mx); y1 = Math.min(h, y1 + my);
+  if ((x1 - x0) * (y1 - y0) > 0.85 * w * h) return null;
+  return { x: x0 / k, y: y0 / k, w: (x1 - x0) / k, h: (y1 - y0) / k };
+}
+async function compactPhoto(src) {
+  const bmp = await loadBitmap(src);
+  const r = findPaper(bmp) || findInk(bmp);
+  if (!r) {
+    /* 자를 곳을 못 찾으면 전체를 긴 변 1,600픽셀로 */
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    return toGrayJpeg(bmp, { x: 0, y: 0, w: bmp.width, h: bmp.height }, Math.round(bmp.width * k), Math.round(bmp.height * k));
+  }
+  /* 영수증 폭을 900픽셀 안팎으로, 긴 영수증도 세로 2,600픽셀을 넘지 않게 */
+  const k = Math.min(1, 900 / Math.min(r.w, r.h * 1.6), 2600 / Math.max(r.w, r.h));
+  return toGrayJpeg(bmp, r, Math.max(1, Math.round(r.w * k)), Math.max(1, Math.round(r.h * k)));
+}
+function toGrayJpeg(bmp, r, W, H) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(bmp, r.x, r.y, r.w, r.h, 0, 0, W, H);
+  /* 흑백 변환 후 명암 늘리기: 종이는 더 하얗게, 글씨는 더 진하게(압축도 잘 됨) */
+  const im = x.getImageData(0, 0, W, H), d = im.data, hist = new Array(256).fill(0), N = W * H;
+  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0; d[i] = v; hist[v]++; }
+  let acc = 0, lo = 0, hi = 255;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= N * 0.01) { lo = v; break; } }
+  acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= N * 0.25) { hi = v; break; } }
+  if (hi - lo < 40) { lo = 0; hi = 255; }
+  const lut = new Uint8ClampedArray(256); for (let v = 0; v < 256; v++) lut[v] = (v - lo) * 255 / (hi - lo);
+  for (let i = 0; i < d.length; i += 4) { const v = lut[d[i]]; d[i] = d[i + 1] = d[i + 2] = v; }
+  x.putImageData(im, 0, 0);
+  bmp.close && bmp.close();
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.7));
+}
+const resizeImage = f => compactPhoto(f);
 
 /* ---------- 입력 화면 ---------- */
 let cur = { id: null, rec: null, blob: null };
@@ -989,6 +1087,38 @@ $('#bkFile').onchange = async e => {
   btn.disabled = false;
 };
 
+/* 기존 사진 줄이기: 되돌릴 수 없으므로 두 번 눌러야 시작 */
+let shrinkArm = 0;
+$('#btnShrink').onclick = async () => {
+  const b = $('#btnShrink'), m = $('#shrinkMsg');
+  const list = (await allReceipts()).filter(r => (r.photoV || 1) < PHOTO_V);
+  if (!list.length) { m.className = 'msg ok'; m.textContent = '줄일 사진이 없습니다. 모두 줄인 상태입니다.'; return; }
+  if (Date.now() - shrinkArm > 5000) {
+    shrinkArm = Date.now(); b.textContent = '한 번 더 누르기';
+    m.className = 'msg'; m.textContent = `사진 ${list.length}장을 줄입니다. 원본으로 되돌릴 수 없으니 필요하면 먼저 백업 파일을 만들어 두세요. 계속하려면 한 번 더 누르세요.`;
+    setTimeout(() => { if (Date.now() - shrinkArm >= 5000) b.textContent = '줄이기'; }, 5100);
+    return;
+  }
+  shrinkArm = 0; b.disabled = true; b.textContent = '줄이기';
+  let before = 0, after = 0, n = 0;
+  for (const r of list) {
+    m.className = 'msg'; m.innerHTML = `<span class="spin"></span>사진을 줄이는 중입니다. (${n + 1}/${list.length})`;
+    try {
+      const old = await getPhoto(r.id);
+      const cur = await getRecord(r.id); if (!cur) continue;
+      cur.photoV = PHOTO_V;
+      if (old) {
+        const nb = await compactPhoto(old);
+        if (nb && nb.size < old.size) { before += old.size; after += nb.size; await saveRecord(cur, nb); }
+        else { before += old.size; after += old.size; await saveRecord(cur, null); }
+      } else await saveRecord(cur, null);
+      n++;
+    } catch (e) { console.log('사진 줄이기 실패', r.id, e); }
+  }
+  m.className = 'msg ok'; m.textContent = `${n}장을 줄였습니다. ${(before / 1048576).toFixed(1)}MB에서 ${(after / 1048576).toFixed(1)}MB로 줄었습니다.`;
+  b.disabled = false; storeInfo(); refreshList();
+};
+
 /* ---------- 설정 ---------- */
 function loadSettings() { const c = cfg(); $('#sKey').value = c.key; $('#sModel').value = c.model; $('#sCid').value = c.cid; calStateUI(); }
 /* 캘린더 연결 상태: 앱은 한 번 연결하면 계속 자동, 웹은 로그인 후 약 1시간 */
@@ -1022,7 +1152,10 @@ $('#btnSetSave').onclick = async () => {
 const syncCfg = () => RC.setKV(db, 'cfg', { key: cfg().key, model: cfg().model });
 async function storeInfo() {
   if (!db) return;
-  $('#stCount').textContent = (await allReceipts()).length + '건';
+  const all = await allReceipts();
+  $('#stCount').textContent = all.length + '건';
+  let ps = 0, pn = 0; for (const r of all) { const b = await getPhoto(r.id); if (b) { ps += b.size; pn++; } }
+  $('#stPhoto').textContent = pn ? `${(ps / 1048576).toFixed(1)}MB (장당 평균 ${Math.round(ps / pn / 1024)}KB)` : '없음';
   if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $('#stSize').textContent = (e.usage / 1048576).toFixed(1) + 'MB'; }
   if (navigator.storage && navigator.storage.persist) { const p = await navigator.storage.persist(); $('#stPersist').textContent = p ? '허용됨' : '미허용(홈 화면 설치 권장)'; }
 }
