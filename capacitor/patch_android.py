@@ -151,7 +151,12 @@ public class ReceiptOcrPlugin extends Plugin {
 ''')
 gp2 = os.path.join(app, 'build.gradle')
 g2 = open(gp2, encoding='utf-8').read()
+# 모델은 APK에 넣지 않고 구글 Play 서비스가 내려받는 방식(APK 크기 유지). 설치 직후 모델을 받도록 매니페스트에 표시
 if 'text-recognition-korean' not in g2:
-    g2 = re.sub(r'\ndependencies\s*\{', "\ndependencies {\n    implementation 'com.google.mlkit:text-recognition-korean:16.0.1'", g2, count=1)
+    g2 = re.sub(r'\ndependencies\s*\{', "\ndependencies {\n    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.2'", g2, count=1)
     open(gp2, 'w', encoding='utf-8').write(g2)
+m2 = open(mp, encoding='utf-8').read()
+if 'com.google.mlkit.vision.DEPENDENCIES' not in m2:
+    m2 = m2.replace('</application>', '    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr_korean" />\n    </application>', 1)
+    open(mp, 'w', encoding='utf-8').write(m2)
 print('patched', run)
