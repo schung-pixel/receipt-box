@@ -59,6 +59,94 @@
     };
   }
 
+  /* ---------- 폰 안 문자 인식 결과에서 값 뽑기(규칙 기반) ----------
+     lines: [{text, x, y, w, h}] (ML Kit 줄 단위 결과). 같은 높이의 줄은 한 행으로 묶어 표 형태 영수증을 읽음 */
+  function parseReceipt(lines, now) {
+    now = now || new Date();
+    const ls = (lines || []).map(l => ({ t: String(l.text || '').replace(/\s+/g, ' ').trim(), x: +l.x || 0, y: +l.y || 0, h: +l.h || 20 })).filter(l => l.t);
+    ls.sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2));
+    const rows = [];
+    for (const l of ls) {
+      const c = l.y + l.h / 2, r = rows[rows.length - 1];
+      if (r && Math.abs(r.c - c) < 0.5 * Math.min(r.h, l.h)) { r.items.push(l); r.c = (r.c + c) / 2; } else rows.push({ c, h: l.h, items: [l] });
+    }
+    rows.forEach(r => { r.items.sort((a, b) => a.x - b.x); r.t = r.items.map(i => i.t).join('  '); r.n = r.t.replace(/\s/g, ''); });
+    const pad = n => String(n).padStart(2, '0');
+
+    /* 날짜 */
+    const okDate = (y, m, d) => {
+      y = +y; m = +m; d = +d; if (y < 100) y += 2000;
+      if (y < 2015 || m < 1 || m > 12 || d < 1 || d > 31) return '';
+      const dt = new Date(y, m - 1, d); if (dt.getMonth() !== m - 1 || dt - now > 2 * 864e5) return '';
+      return `${y}-${pad(m)}-${pad(d)}`;
+    };
+    const dateIn = t => {
+      let m = t.match(/(?<!\d)(20\d{2}|\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})(?!\d)/);
+      if (m) { const v = okDate(m[1], m[2], m[3]); if (v) return v; }
+      m = t.match(/(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/);
+      if (m && /거래|승인|일시|일자|날짜|판매|매출/.test(t)) return okDate(m[1], m[2], m[3]);
+      return '';
+    };
+    const DK = /거래일시|승인일시|결제일시|거래일자|승인일자|판매일|매출일|일시|일자|날짜/;
+    let date = '', dateRow = -1;
+    for (const pass of [true, false]) {
+      for (let i = 0; i < rows.length && !date; i++) {
+        if (pass && !DK.test(rows[i].n)) continue;
+        const v = dateIn(rows[i].t) || (pass && rows[i + 1] ? dateIn(rows[i + 1].t) : '');
+        if (v) { date = v; dateRow = dateIn(rows[i].t) ? i : i + 1; }
+      }
+      if (date) break;
+    }
+
+    /* 시각: 날짜와 같은 줄 우선, 다음은 시각 관련 단어가 있는 줄 */
+    const timeIn = t => { const m = t.match(/(?<!\d)([01]?\d|2[0-3])\s*:\s*([0-5]\d)(?:\s*:\s*[0-5]\d)?(?!\d)/); return m ? `${pad(m[1])}:${m[2]}` : ''; };
+    let time = dateRow >= 0 ? timeIn(rows[dateRow].t) || (rows[dateRow + 1] ? timeIn(rows[dateRow + 1].t) : '') : '';
+    if (!time) for (const r of rows) if (/시각|시간|일시|거래|승인/.test(r.n) && (time = timeIn(r.t))) break;
+    if (!time) for (const r of rows) if ((time = timeIn(r.t))) break;
+
+    /* 금액: 결제금액 계열 > 합계 계열. 부가세, 할인, 받은 돈 같은 줄은 제외 */
+    const P1 = /결제금액|승인금액|카드결제|신용카드|청구금액|받을금액|결제액|총결제/;
+    const P2 = /합계금액|총합계|합계|총액|총금액|판매금액|TOTAL/i;
+    const NO = /부가세|부가가치세|과세|면세|공급가|봉사료|할인|받은금액|받은돈|거스름|잔액|포인트|적립|마일리지|단가|수량|개수|면세물품|세액/;
+    const nums = t => (t.replace(/(?<=\d)[oO](?=\d)/g, '0').match(/(?<![\d.,*\-])(\d{1,3}(?:[,.]\d{3})+|\d{3,8})(?![\d,.*\-]*[\d*])(?:\s*원)?/g) || [])
+      .map(x => parseInt(x.replace(/[^\d]/g, ''), 10)).filter(v => v >= 100 && v <= 50000000);
+    let amount = 0;
+    for (const K of [P1, P2]) {
+      const c = [];
+      rows.forEach((r, i) => {
+        if (!K.test(r.n) || NO.test(r.n)) return;
+        const kw = r.t.search(K);
+        let v = nums(kw >= 0 ? r.t.slice(kw) : r.t);
+        if (!v.length && rows[i + 1] && !/[가-힣A-Za-z]{2,}/.test(rows[i + 1].t.replace(/원/g, ''))) v = nums(rows[i + 1].t);
+        if (v.length) c.push(v[v.length - 1]);
+      });
+      if (c.length) { amount = Math.max(...c); break; }
+    }
+
+    /* 사용처: 가맹점명, 상호 같은 항목 우선. 없으면 맨 위쪽 줄 중 상호로 보이는 줄 */
+    let merchant = '';
+    const MK = /(가맹점명|가맹점|상호명|상호|매장명|점포명|업체명|판매자)\s*[:：]?\s*/;
+    for (let i = 0; i < rows.length && !merchant; i++) {
+      const r = rows[i], m = r.t.match(MK);
+      if (!m || /번호|주소|전화|대표자/.test(r.n.slice(0, 8))) continue;
+      let v = r.t.slice(m.index + m[0].length).trim();
+      if (!v && rows[i + 1]) v = rows[i + 1].t.trim();
+      v = v.replace(/\s{2,}.*$/, '').replace(/(TEL|Tel|전화|☎).*/, '').replace(/[:：]/g, '').trim();
+      if (/[가-힣A-Za-z]{2,}/.test(v) && !/^\d/.test(v)) merchant = v;
+    }
+    if (!merchant) {
+      const NOISE = /영수증|매출전표|카드전표|전표|고객용|가맹점용|보관용|신용승인|승인정보|사업자|등록번호|대표|TEL|Tel|전화|주소|www|http|POS|포스|No\.|NO\.|번호|일시|날짜|교환|환불|감사|안녕|반품|^[^가-힣A-Za-z]*$|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)|(로|길|동|번지)\s*\d/;
+      const stop = rows.findIndex(r => P1.test(r.n) || P2.test(r.n) || /품명|상품명|메뉴|단가|수량/.test(r.n));
+      for (const r of rows.slice(0, Math.min(6, stop >= 0 ? stop : 6))) {
+        const t = r.items[0].t.replace(/^[\[\(<*\-=\s]+|[\]\)>*\-=\s]+$/g, '').trim();
+        const d = (t.match(/\d/g) || []).length;
+        if (t.length < 2 || t.length > 30 || NOISE.test(t) || d / t.length > 0.3 || !/[가-힣A-Za-z]{2,}/.test(t)) continue;
+        merchant = t; break;
+      }
+    }
+    return { date, time, merchant, amount };
+  }
+
   /* 대기 중인 영수증 하나를 잠금(lease) 후 가져옴. 화면과 백그라운드가 같은 건을 중복 처리하지 않도록 함 */
   async function claim(db, lease, owner) {
     const t = db.transaction('receipts', 'readwrite'), st = t.objectStore('receipts');
@@ -94,7 +182,7 @@
   async function processPending(db, opt = {}) {
     const concurrency = opt.concurrency || 3, onUpdate = opt.onUpdate || (() => {});
     const cfg = (await getKV(db, 'cfg')) || {};
-    if (!cfg.key) return { netFail: false, noKey: true };
+    if (!cfg.key && !opt.local) return { netFail: false, noKey: true };
     let netFail = false;
     const sleep = ms => new Promise(s => setTimeout(s, ms));
     async function worker() {
@@ -106,11 +194,25 @@
         const blob = await rq(db.transaction('photos').objectStore('photos').get(r.id));
         try {
           if (!blob) throw Object.assign(new Error('사진을 찾을 수 없음'), { fatal: true });
-          const o = await recognize(blob, cfg);
+          /* 혼합 인식: 폰 안 인식으로 날짜, 금액, 사용처가 모두 잡히면 그대로 쓰고, 하나라도 비면 Claude로 다시 읽음 */
+          let o = null, loc = null, src = 'claude';
+          if (opt.local) {
+            try { loc = await opt.local(blob); } catch { loc = null; }
+            if (loc && loc.date && loc.amount && loc.merchant) { o = loc; src = 'device'; }
+          }
+          if (!o) {
+            if (!cfg.key) {
+              if (loc && (loc.date || loc.amount || loc.merchant)) { o = loc; src = 'device'; }
+              else throw Object.assign(new Error('API 키가 없어 인식하지 못함'), { fatal: true });
+            } else {
+              o = await recognize(blob, cfg);
+              if (loc) { for (const k of ['date', 'time', 'merchant']) if (!o[k] && loc[k]) o[k] = loc[k]; if (!o.amount && loc.amount) o.amount = loc.amount; }
+            }
+          }
           await finish(db, r.id, lease, {
-            status: 'done', checked: false, err: '',
+            status: 'done', checked: false, err: '', ocrSrc: src,
             date: o.date || localDate(r.savedAt || Date.now()), dateGuessed: !o.date,
-            time: o.time, merchant: o.merchant, amount: o.amount
+            time: o.time || '', merchant: o.merchant || '', amount: o.amount || 0
           });
         } catch (e) {
           if (e.network) { netFail = true; await finish(db, r.id, lease, { status: 'pending', err: e.message }); return; }
@@ -125,5 +227,5 @@
     return { netFail, noKey: false };
   }
 
-  g.RC = { openDB, rq, done, getKV, setKV, recognize, processPending, countPending, releaseOwner, localDate };
+  g.RC = { openDB, rq, done, getKV, setKV, recognize, processPending, countPending, releaseOwner, localDate, parseReceipt, toB64 };
 })(self);

@@ -602,11 +602,22 @@ async function findCompanions(date, time, tok) {
 }
 /* 일정 제목과 참석자에서 사람 이름만 골라냄. 직함, 회사, 장소, 점심 같은 말은 뺌 */
 const nameCache = new Map();
+/* 제목에서 직함, 식사, 회의 같은 말을 빼고 남은 2~4글자 한글 단어(이름 후보) */
+const NAME_STOP = /대표이사|대표님|대표|이사님|이사|부사장|사장님|사장|회장님|회장|전무|상무|본부장|실장|팀장|부장님|부장|차장|과장|대리|주임|사원|교수님|교수|박사님|박사|원장님|원장|선생님|선배님|선배|후배|변호사|회계사|님|씨/g;
+const NAME_SKIP = new Set(['점심', '저녁', '아침', '식사', '미팅', '회의', '면담', '약속', '모임', '회식', '커피', '티타임', '골프', '통화', '방문', '저녁식사', '점심식사', '킥오프', '워크숍', '세미나', '간담회', '설명회', '네트워킹', '송년회', '신년회', '생일', '외근', '출장', '업무', '논의', '상담', '보고', '협의', '준비', '예약', '오찬', '만찬', '조찬', '그리고', '함께']);
+function roughNames(title) {
+  const t = title.replace(NAME_STOP, ' ');
+  return [...new Set((t.match(/[가-힣]{2,4}/g) || []).filter(w => !NAME_SKIP.has(w)))];
+}
 async function pickNames(ev) {
   const att = (ev.attendees || []).filter(a => !a.self && !a.resource && a.responseStatus !== 'declined');
   const plain = att.map(a => a.displayName).filter(Boolean);
+  /* 혼합: 참석자 명단에 이름이 있으면 그대로 쓰고, 제목에서 골라야 할 때만 Claude 사용 */
+  if (plain.length) return [...new Set(plain)].join(', ');
+  const rough = roughNames(ev.summary || '');
+  if (!rough.length) return '';
   const key = cfg().key;
-  if (!key) return plain.join(', ');
+  if (!key) return rough.join(', ');
   const ck = (ev.id || '') + '|' + (ev.updated || '');
   if (nameCache.has(ck)) return nameCache.get(ck);
   const info = '제목: ' + (ev.summary || '') + '\n참석자: ' + (att.map(a => a.displayName ? `${a.displayName} <${a.email || ''}>` : (a.email || '')).join('; ') || '없음');
@@ -1022,14 +1033,22 @@ async function kick() {
   if (running) { again = true; return; }
   running = true;
   try {
-    do { again = false; await RC.processPending(db, { concurrency: 3, owner: 'page', onUpdate: refreshList }); } while (again);
+    do { again = false; await RC.processPending(db, { concurrency: isNative ? 2 : 3, owner: 'page', onUpdate: refreshList, local: isNative ? deviceOcr : null }); } while (again);
   } catch (e) { console.log('인식 처리 오류', e); }
   finally { running = false; }
   refreshList();
   autoFillCompanions();
 }
 /* 앱을 닫거나 백그라운드로 보내도 남은 인식을 이어가도록 백그라운드 동기화 예약 */
+/* 설치한 앱: 폰 안(ML Kit) 문자 인식 후 규칙으로 값 추출. 플러그인이 없는 이전 APK면 null을 돌려 Claude로 넘김 */
+async function deviceOcr(blob) {
+  let P; try { P = nPlug('ReceiptOcr'); } catch { return null; }
+  if (!P || !P.recognize) return null;
+  const r = await P.recognize({ data: await RC.toB64(blob) });
+  return RC.parseReceipt(r && r.lines || []);
+}
 async function registerSync() {
+  if (isNative) return; /* 앱에서는 화면이 직접 처리(백그라운드 처리는 폰 안 인식을 쓸 수 없음) */
   try { const reg = await navigator.serviceWorker.ready; if (reg.sync) await reg.sync.register('ocr'); } catch {}
 }
 document.addEventListener('visibilitychange', async () => {

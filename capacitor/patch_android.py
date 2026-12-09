@@ -55,6 +55,7 @@ ma = os.path.join(app, 'src', 'main', 'java', 'kr', 'schung', 'receiptbox', 'Mai
 open(ma, 'w', encoding='utf-8').write('''package kr.schung.receiptbox;
 
 import android.content.Intent;
+import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginHandle;
@@ -63,6 +64,12 @@ import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
 import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 
 public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ReceiptOcrPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -84,4 +91,67 @@ r = open(rb, encoding='utf-8').read()
 if "force 'androidx.browser:browser:1.8.0'" not in r:
     r += "\nsubprojects {\n    configurations.all {\n        resolutionStrategy { force 'androidx.browser:browser:1.8.0' }\n    }\n}\n"
     open(rb, 'w', encoding='utf-8').write(r)
+# 6) 폰 안 문자 인식(ML Kit 한국어) 플러그인과 의존성
+plug = os.path.join(app, 'src', 'main', 'java', 'kr', 'schung', 'receiptbox', 'ReceiptOcrPlugin.java')
+open(plug, 'w', encoding='utf-8').write('''package kr.schung.receiptbox;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Rect;
+import android.util.Base64;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions;
+
+@CapacitorPlugin(name = "ReceiptOcr")
+public class ReceiptOcrPlugin extends Plugin {
+    private TextRecognizer recognizer;
+
+    @PluginMethod
+    public void recognize(PluginCall call) {
+        String data = call.getString("data");
+        if (data == null || data.isEmpty()) { call.reject("이미지 없음"); return; }
+        final Bitmap bmp;
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (Exception e) { call.reject("이미지 해석 실패"); return; }
+        if (bmp == null) { call.reject("이미지 해석 실패"); return; }
+        if (recognizer == null) recognizer = TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build());
+        recognizer.process(InputImage.fromBitmap(bmp, 0))
+            .addOnSuccessListener(text -> {
+                JSArray lines = new JSArray();
+                for (Text.TextBlock b : text.getTextBlocks()) {
+                    for (Text.Line l : b.getLines()) {
+                        JSObject o = new JSObject();
+                        o.put("text", l.getText());
+                        Rect r = l.getBoundingBox();
+                        if (r != null) { o.put("x", r.left); o.put("y", r.top); o.put("w", r.width()); o.put("h", r.height()); }
+                        lines.put(o);
+                    }
+                }
+                JSObject ret = new JSObject();
+                ret.put("text", text.getText());
+                ret.put("lines", lines);
+                ret.put("width", bmp.getWidth());
+                ret.put("height", bmp.getHeight());
+                call.resolve(ret);
+            })
+            .addOnFailureListener(e -> call.reject(e.getMessage() == null ? "문자 인식 실패" : e.getMessage()));
+    }
+}
+''')
+gp2 = os.path.join(app, 'build.gradle')
+g2 = open(gp2, encoding='utf-8').read()
+if 'text-recognition-korean' not in g2:
+    g2 = re.sub(r'\ndependencies\s*\{', "\ndependencies {\n    implementation 'com.google.mlkit:text-recognition-korean:16.0.1'", g2, count=1)
+    open(gp2, 'w', encoding='utf-8').write(g2)
 print('patched', run)
