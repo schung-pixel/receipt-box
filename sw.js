@@ -1,6 +1,6 @@
 importScripts('ocr.js');
 
-const CACHE = 'receipt-v13';
+const CACHE = 'receipt-v14';
 const CORE = ['./', './index.html', './ocr.js', './manifest.json', './icon-192.png', './icon-512.png'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
@@ -26,6 +26,22 @@ self.addEventListener('fetch', e => {
   const sameOrigin = url.origin === location.origin;
   const isLib = LIBS.includes(e.request.url);
   if (!sameOrigin && !isLib) return;
+  /* 화면과 코드(html, js, json)는 네트워크 우선: 수정 사항이 다음 실행에 바로 반영되고, 오프라인이면 저장본 사용 */
+  if (sameOrigin && (e.request.mode === 'navigate' || /\.(html|js|json)$|\/$/.test(url.pathname))) {
+    e.respondWith((async () => {
+      try {
+        const res = await Promise.race([
+          fetch(e.request, { cache: 'no-cache' }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))
+        ]);
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+        return res;
+      } catch {
+        return (await caches.match(e.request)) || (await caches.match('./index.html')) || Response.error();
+      }
+    })());
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then(hit => {
       const net = fetch(e.request).then(res => {
